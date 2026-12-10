@@ -541,6 +541,8 @@ WindowInfo *EditExistingFile(WindowInfo *inWindow, const char *name,
     if(ec.found) {
         ApplyEditorConfig(window, ec);
     }
+    window->filenameSet = TRUE;
+
     
     free(ec.charset);
     
@@ -699,7 +701,7 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
         window->filenameSet = FALSE; /* Temp. prevent check for changes. */
         DialogF(DF_ERR, window->shell, 1, "Error opening File",
                 "Path too long", "OK");
-        window->filenameSet = TRUE;
+        window->filenameSet = FALSE;
         return False;
     } 
     

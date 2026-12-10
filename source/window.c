@@ -347,7 +347,7 @@ WindowInfo *CreateWindow(const char *name, char *geometry, int iconic,
 {
     Widget winShell, mainWin, menuBar, pane, text, stats, statsAreaForm;
     Widget closeTabBtn, tabForm;
-    WindowInfo *window;
+    WindowInfo *window, *Master=NULL;
     Pixel bgpix, fgpix;
     Arg al[20];
     int ac;
@@ -367,44 +367,10 @@ WindowInfo *CreateWindow(const char *name, char *geometry, int iconic,
     
     /* Allocate some memory for the new window data structure */
     window = (WindowInfo *)NEditMalloc(sizeof(WindowInfo));
-    window->opened = False;
-    window->colorProfile = colorProfile;
-    window->wrapModeNoneForced = False;
-    
-    /* initialize window structure */
-    /* + Schwarzenberg: should a 
-      memset(window, 0, sizeof(WindowInfo));
-         be added here ?
-    */
-    window->fileChanged = FALSE;       
-    window->filenameSet = FALSE;       
-    strcpy(window->filename, name);    
-    window->undo = NULL;      
-    window->redo = NULL;      
-    window->autoSaveCharCount = 0;    
-    window->autoSaveOpCount = 0;      
-    window->undoOpCount = 0;      
-    window->undoMemUsed = 0;      
-    window->autoSave = GetPrefAutoSave();     
-    window->saveOldVersion = GetPrefSaveOldVersion();
-    window->overstrike = False;      
-    CLEAR_ALL_LOCKS(window->lockReasons);     
-    window->fileMode = 0;     
-    window->fileUid = 0;     
-    window->fileGid = 0;     
-    window->fileFormat = UNIX_FILE_FORMAT;     
-    window->lastModTime = 0;     
-    window->fileMissing = True;      
-    window->device = 0;      
-    window->inode = 0;     
-    window->saveOldVersion = GetPrefSaveOldVersion();
-    window->autoSave = GetPrefAutoSave();     
-    window->smartIndentData = NULL;
-    window->fileClosedAtom = None;
-
-    if(editorInfo) {
-        /* share editorInfo among clones */
-        window->editorInfo = editorInfo;
+    if (editorInfo) {
+      Master= editorInfo->master;
+      /* share editorInfo among clones */
+      window->editorInfo = editorInfo;
     }
     else {
         window->editorInfo = (EditorInfo *)NEditMalloc(sizeof(EditorInfo));
@@ -416,7 +382,49 @@ WindowInfo *CreateWindow(const char *name, char *geometry, int iconic,
         window->editorInfo->showMatchingStyle = GetPrefShowMatching();
         window->editorInfo->matchSyntaxBased = GetPrefMatchSyntaxBased();
     }
+    window->opened = False;
+    window->colorProfile = colorProfile;
+    window->wrapModeNoneForced = False;
     
+    /* initialize window structure */
+    strcpy(window->filename, name);    
+    window->undo = NULL;      
+    window->redo = NULL;      
+    window->autoSaveCharCount = 0;    
+    window->autoSaveOpCount = 0;      
+    window->undoOpCount = 0;      
+    window->undoMemUsed = 0;      
+    window->autoSave = GetPrefAutoSave();     
+    window->saveOldVersion = GetPrefSaveOldVersion();
+    window->overstrike = False;      
+    CLEAR_ALL_LOCKS(window->lockReasons);
+    window->fileFormat = UNIX_FILE_FORMAT;     
+    if (Master) {
+      window->fileMode = Master->fileMode;     
+      window->fileUid = Master->fileUid;     
+      window->fileGid = Master->fileGid;     
+      window->lastModTime = Master->lastModTime;     
+      window->fileMissing = Master->fileMissing;      
+      window->device = Master->device;      
+      window->inode = Master->inode;
+      window->fileChanged = Master->fileChanged;       
+      window->filenameSet = Master->filenameSet;
+    } else {
+      window->fileMode = 0;     
+      window->fileUid = 0;     
+      window->fileGid = 0;     
+      window->lastModTime = 0;     
+      window->fileMissing = True;      
+      window->device = 0;      
+      window->inode = 0;
+      window->fileChanged = FALSE;       
+      window->filenameSet = FALSE;       
+    }
+    window->saveOldVersion = GetPrefSaveOldVersion();
+    window->autoSave = GetPrefAutoSave();     
+    window->smartIndentData = NULL;
+    window->fileClosedAtom = None;
+
     window->nextSlave = NULL;
     window->replaceDlog = NULL;
     window->replaceText = NULL;
@@ -512,8 +520,6 @@ WindowInfo *CreateWindow(const char *name, char *geometry, int iconic,
     window->tab = NULL;
     window->bgMenuUndoItem = NULL;
     window->bgMenuRedoItem = NULL;
-    window->device = 0;
-    window->inode = 0;
 
     /* If window geometry was specified, split it apart into a window position
        component and a window size component.  Create a new geometry string
@@ -2820,14 +2826,22 @@ void SetWindowModified(WindowInfo *window, int modified)
 {
     if (window->fileChanged == FALSE && modified == TRUE) {
         WindowInfo *w;
-        for(w = window->editorInfo->master; w; w = w->nextSlave)
+        for(w = window->editorInfo->master; w; w = w->nextSlave) {
             SetSensitive(window, w->closeItem, TRUE);
-        window->fileChanged = TRUE;
+            w->fileChanged = TRUE;
+            UpdateWindowTitle(w);
+        }
         UpdateWindowTitle(window);
-    RefreshTabState(window);
+        RefreshTabState(window);
     } else if (window->fileChanged == TRUE && modified == FALSE) {
+        WindowInfo *w;
+        for(w = window->editorInfo->master; w; w = w->nextSlave) {
+            w->fileChanged = FALSE;
+            UpdateWindowTitle(w);
+        }
         window->fileChanged = FALSE;
         UpdateWindowTitle(window);
+
     RefreshTabState(window);
     }
 }
@@ -4615,7 +4629,7 @@ void _RefreshTabState(WindowInfo *win)
                win->fileChanged? "*" : "",
                win->filename);
     } else {
-       sprintf(labelString, "%s%s%s",
+       snprintf(labelString, sizeof(labelString), "%s%s%s",
                win->filename,
               cloneIndex,
                win->fileChanged? "*" : "");
