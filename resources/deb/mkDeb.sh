@@ -66,9 +66,9 @@ if (test "$flag" = 1) then
 fi
 
 # check for build deps on Debian 13
-# sudo apt install libx11-dev libxft-dev libxrender-dev libfontconfig-dev libmotif-dev libpcre3-dev bison
+# sudo apt install libx11-dev libxft-dev libxrender-dev libfontconfig-dev libmotif-dev bison
 flag=0 # check for build deps
-for pkg in libx11-dev libxft-dev libxrender-dev libfontconfig-dev libmotif-dev libpcre3-dev bison ; do
+for pkg in libx11-dev libxft-dev libxrender-dev libfontconfig-dev libmotif-dev bison ; do
    exist=`dpkg-query -W -f='${Status}\n' $pkg | grep "install ok installed"`
    if (test "$exist" = "") then
       echo "Required external dependancy: "\"$pkg\"" unsatisfied!"
