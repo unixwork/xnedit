@@ -1,6 +1,6 @@
 /*******************************************************************************
 *                                                                              *
-* tags.c -- Nirvana editor tag file handling                                   *
+* text.c - Display text from a text buffer                                     *
 *                                                                              *
 * Copyright (C) 1999 Mark Edel                                                 *
 *                                                                              *
@@ -20,7 +20,7 @@
 * Place, Suite 330, Boston, MA  02111-1307 USA                                 *
 *                                                                              *
 * Nirvana Text Editor                                                          *
-* July, 1993                                                                   *
+* June 15, 1995                                                                *
 *                                                                              *
 *******************************************************************************/
 
