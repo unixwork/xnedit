@@ -613,20 +613,20 @@ void BeginLearn(WindowInfo *window)
             message[MAX_LEARN_MSG_LEN - 1] = '\0';
         }
         else {
-            sprintf(message,
+            snprintf(message, MAX_LEARN_MSG_LEN-1,
                 "Learn Mode -- Use menu to finish, press %s to cancel",
                 cCancel);
         }
     }
     else {
         if (cCancel[0] == '\0') {
-            sprintf(message,
+            snprintf(message, MAX_LEARN_MSG_LEN-1,
                 "Learn Mode -- Press %s to finish, use menu to cancel",
                 cFinish);
 
         }
         else {
-            sprintf(message,
+            snprintf(message, MAX_LEARN_MSG_LEN-1,
                 "Learn Mode -- Press %s to finish, %s to cancel",
                 cFinish,
                 cCancel);
@@ -1403,7 +1403,7 @@ static int doRepeatDialogAction(repeatDialog *rd, XEvent *event)
             XmProcessTraversal(rd->repeatText, XmTRAVERSE_CURRENT);
             return False;
         }
-        sprintf(nTimesStr, "%d", nTimes);
+        snprintf(nTimesStr, TYPE_INT_STR_SIZE(int)-1, "%d", nTimes);
         params[0] = nTimesStr;
     }
     
@@ -1470,9 +1470,9 @@ selEnd += $text_length - startLength\n}\n";
         loopMacro = "for(i=0;i<%d;i++){\n%s\n}\n";
     loopedCmd = (char*)NEditMalloc(strlen(command) + strlen(loopMacro) + 25);
     if (how == REPEAT_TO_END || how == REPEAT_IN_SEL)
-    sprintf(loopedCmd, loopMacro, command);
+    snprintf(loopedCmd, strlen(command) + strlen(loopMacro) + 24, loopMacro, command);
     else
-    sprintf(loopedCmd, loopMacro, how, command);
+    snprintf(loopedCmd, strlen(command) + strlen(loopMacro) + 24, loopMacro, how, command);
     
     /* Parse the resulting macro into an executable program "prog" */
     prog = ParseMacro(loopedCmd, &errMsg, &stoppedAt);
@@ -1609,7 +1609,7 @@ static char *actionToString(Widget w, char *actionName, XEvent *event,
     
     /* Allocate the string and copy the information to it */
     outPtr = outStr = (char*)NEditMalloc(length + 1);
-    strcpy(outPtr, actionName);
+    strncpy(outPtr, actionName, length + 1);
     outPtr += nameLength;
     *outPtr++ = '(';
     for (i=0; i<nParams; i++) {
@@ -1686,7 +1686,7 @@ static void bannerTimeoutProc(XtPointer clientData, XtIntervalId *id)
         message[MAX_TIMEOUT_MSG_LEN - 1] = '\0';
     }
     else {
-        sprintf(message,
+        snprintf(message, MAX_TIMEOUT_MSG_LEN-1,
             "Macro Command in Progress -- Press %s to Cancel",
             cCancel);
     }
@@ -1874,7 +1874,7 @@ static int focusWindowMS(WindowInfo *window, DataValue *argList, int nArgs,
     } else {
         /* just use the plain name as supplied */
     for (w=WindowList; w != NULL; w = w->next) {
-	    snprintf(fullname, sizeof(fullname), "%s%s", w->path, w->filename);
+	    snprintf(fullname, sizeof(fullname)-1, "%s%s", w->path, w->filename);
         if (!strcmp(string, fullname)) {
         break;
         }
@@ -1889,7 +1889,7 @@ static int focusWindowMS(WindowInfo *window, DataValue *argList, int nArgs,
                 return False;
             }
             for (w=WindowList; w != NULL; w = w->next) {
-                snprintf(fullname, sizeof(fullname),
+                snprintf(fullname, sizeof(fullname)-1,
                         "%s%s", w->path, w->filename);
                 if (!strcmp(normalizedString, fullname))
                     break;
@@ -1916,7 +1916,7 @@ static int focusWindowMS(WindowInfo *window, DataValue *argList, int nArgs,
     result->tag = STRING_TAG;
     size_t result_str_len = strlen(w->path)+strlen(w->filename)+1;
     AllocNString(&result->val.str, result_str_len);
-    snprintf(result->val.str.rep, result_str_len, "%s%s", w->path, w->filename);
+    snprintf(result->val.str.rep, result_str_len-1, "%s%s", w->path, w->filename);
     return True;
 }
 
@@ -1950,7 +1950,7 @@ static int getRangeMS(WindowInfo *window, DataValue *argList, int nArgs,
     AllocNString(&result->val.str, to - from + 1);
     rangeText = BufGetRange(buf, from, to);
     BufUnsubstituteNullChars(rangeText, buf);
-    strcpy(result->val.str.rep, rangeText);
+    strncpy(result->val.str.rep, rangeText,result->val.str.len);
     /* Note: after the un-substitution, it is possible that strlen() != len,
        but that's because strlen() can't deal with 0-characters. */
     NEditFree(rangeText);
@@ -3593,7 +3593,7 @@ static int listDialogBase(WindowInfo *window, DataValue *argList, int nArgs,
 
               /* save the actual text line in text_lines[n] */
               text_lines[n] = (char *)NEditMalloc(strlen(old_p) + 1);
-              strcpy(text_lines[n], old_p);
+              strncpy(text_lines[n], old_p, strlen(old_p) + 1);
 
               /* work out the tabs expanded length */
               for (s = old_p, l = 0; *s; s++)
@@ -3965,7 +3965,7 @@ static int splitMS(WindowInfo *window, DataValue *argList, int nArgs,
     strLength = strlen(sourceStr);
     found = 1;
     while (found && beginPos < strLength) {
-        sprintf(indexStr, "%d", indexNum);
+        snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", indexNum);
         allocIndexStr = AllocString(strlen(indexStr) + 1);
         if (!allocIndexStr) {
             *errMsg = "array element failed to allocate key: %s";
@@ -4000,13 +4000,13 @@ static int splitMS(WindowInfo *window, DataValue *argList, int nArgs,
         ++indexNum;
     }
     if (found) {
-        sprintf(indexStr, "%d", indexNum);
+        snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", indexNum);
         allocIndexStr = AllocString(strlen(indexStr) + 1);
         if (!allocIndexStr) {
             *errMsg = "array element failed to allocate key: %s";
             return(False);
         }
-        strcpy(allocIndexStr, indexStr);
+        strncpy(allocIndexStr, indexStr, TYPE_INT_STR_SIZE(int)-1);
         element.tag = STRING_TAG;
         if (lastEnd == strLength) {
             /* The pattern mathed the end of the string. Add an empty chunk. */
@@ -4042,13 +4042,13 @@ static int splitMS(WindowInfo *window, DataValue *argList, int nArgs,
                 NULL, NULL, GetWindowDelimiters(window));
             if (found) {
                 ++indexNum;
-                sprintf(indexStr, "%d", indexNum);
+                snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", indexNum);
                 allocIndexStr = AllocString(strlen(indexStr) + 1);
                 if (!allocIndexStr) {
                     *errMsg = "array element failed to allocate key: %s";
                     return(False);
                 }
-                strcpy(allocIndexStr, indexStr);
+                strncpy(allocIndexStr, indexStr, TYPE_INT_STR_SIZE(int));
                 element.tag = STRING_TAG;
                 element.val.str.rep = PERM_ALLOC_STR("");
                 element.val.str.len = 0;
@@ -4598,11 +4598,11 @@ static int rangesetListMV(WindowInfo *window, DataValue *argList, int nArgs,
         element.tag = INT_TAG;
         element.val.n = rangesetList[i];
 
-        sprintf(indexStr, "%d", nRangesets - i - 1);
+        snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", nRangesets - i - 1);
         allocIndexStr = AllocString(strlen(indexStr) + 1);
         if (allocIndexStr == NULL)
             M_FAILURE("Failed to allocate array key in %s");
-        strcpy(allocIndexStr, indexStr);
+        strncpy(allocIndexStr, indexStr, strlen(indexStr));
         
         if (!ArrayInsert(result, allocIndexStr, &element))
             M_FAILURE("Failed to insert array element in %s");
@@ -4678,13 +4678,13 @@ static int rangesetCreateMS(WindowInfo *window, DataValue *argList, int nArgs,
             element.tag = INT_TAG;
             element.val.n = RangesetCreate(rangesetTable);
             
-            sprintf(indexStr, "%d", i);
+            snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", i);
             allocIndexStr = AllocString(strlen(indexStr) + 1);
             if (!allocIndexStr) {
                 *errMsg = "Array element failed to allocate key: %s";
                 return(False);
             }
-            strcpy(allocIndexStr, indexStr);
+            strncpy(allocIndexStr, indexStr, strlen(indexStr));
             ArrayInsert(result, allocIndexStr, &element);
         }
         
@@ -4719,7 +4719,7 @@ static int rangesetDestroyMS(WindowInfo *window, DataValue *argList, int nArgs,
         }
         
         for (i = 0; i < arraySize; i++) {
-            sprintf(keyString, "%d", i);
+            snprintf(keyString, TYPE_INT_STR_SIZE(int)-1, "%d", i);
             
             if (!ArrayGet(array, keyString, &element)) {
                 M_FAILURE("Invalid key in array in %s");
@@ -4798,12 +4798,12 @@ static int rangesetGetByNameMS(WindowInfo *window, DataValue *argList, int nArgs
                 element.tag = INT_TAG;
                 element.val.n = label;
 
-                sprintf(indexStr, "%d", insertIndex);
+                snprintf(indexStr, TYPE_INT_STR_SIZE(int)-1, "%d", insertIndex);
                 allocIndexStr = AllocString(strlen(indexStr) + 1);
                 if (allocIndexStr == NULL)
                     M_FAILURE("Failed to allocate array key in %s");
 
-                strcpy(allocIndexStr, indexStr);
+                strncpy(allocIndexStr, indexStr, strlen(indexStr));
 
                 if (!ArrayInsert(result, allocIndexStr, &element))
                     M_FAILURE("Failed to insert array element in %s");
@@ -5434,7 +5434,7 @@ static int fillStyleResult(DataValue *result, char **errMsg,
        in other words, only if we have a pattern code) */
     if (patCode) {
         HighlightColorValueOfCode(window, patCode, &r, &g, &b);
-        sprintf(colorValue, "#%02x%02x%02x", r/256, g/256, b/256);
+        snprintf(colorValue, sizeof(colorValue)-1, "#%02x%02x%02x", r/256, g/256, b/256);
         AllocNStringCpy(&DV.val.str, colorValue);
         M_STR_ALLOC_ASSERT(DV);
         if (!ArrayInsert(result, PERM_ALLOC_STR("rgb"), &DV)) {
@@ -5454,7 +5454,7 @@ static int fillStyleResult(DataValue *result, char **errMsg,
        in other words, only if we have a pattern code) */
     if (patCode) {
         GetHighlightBGColorOfCode(window, patCode, &r, &g, &b);
-        sprintf(colorValue, "#%02x%02x%02x", r/256, g/256, b/256);
+        snprintf(colorValue, sizeof(colorValue)-1, "#%02x%02x%02x", r/256, g/256, b/256);
         AllocNStringCpy(&DV.val.str, colorValue);
         M_STR_ALLOC_ASSERT(DV);
         if (!ArrayInsert(result, PERM_ALLOC_STR("back_rgb"), &DV)) {
@@ -5775,7 +5775,7 @@ static int readStringArg(DataValue dv, char **result, char *stringStorage,
         *result = dv.val.str.rep;
         return True;
     } else if (dv.tag == INT_TAG) {
-    sprintf(stringStorage, "%d", dv.val.n);
+    snprintf(stringStorage, TYPE_INT_STR_SIZE(int)-1, "%d", dv.val.n);
     *result = stringStorage;
     return True;
     }

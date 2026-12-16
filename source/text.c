@@ -1,6 +1,6 @@
 /*******************************************************************************
 *                                                                              *
-* tags.c -- Nirvana editor tag file handling                                   *
+* text.c - Display text from a text buffer                                     *
 *                                                                              *
 * Copyright (C) 1999 Mark Edel                                                 *
 *                                                                              *
@@ -20,7 +20,7 @@
 * Place, Suite 330, Boston, MA  02111-1307 USA                                 *
 *                                                                              *
 * Nirvana Text Editor                                                          *
-* July, 1993                                                                   *
+* June 15, 1995                                                                *
 *                                                                              *
 *******************************************************************************/
 
@@ -1939,7 +1939,7 @@ static void grabFocusAP(Widget w, XEvent *event, String *args, Cardinal *nArgs)
     textDisp *textD = tw->text.textD;
     Time lastBtnDown = tw->text.lastBtnDown;
     int row, column;
-    
+     
     /* Indicate state for future events, PRIMARY_CLICKED indicates that
        the proper initialization has been done for primary dragging and/or
        multi-clicking.  Also record the timestamp for multi-click processing */
@@ -2026,7 +2026,13 @@ static void extendAdjustAP(Widget w, XEvent *event, String *args,
     XMotionEvent *e = &event->xmotion;
     int dragState = tw->text.dragState;
     int rectDrag = hasKey("rect", args, nArgs);
-
+    
+    // Usually extendAdjustAP should only be called when btn1 is pressed,
+    // however the mouse wheel translations break this unfortunately.
+    if(!(e->state & Button1Mask)) {
+        return;
+    }
+    
     /* Make sure the proper initialization was done on mouse down */
     if (dragState != PRIMARY_DRAG && dragState != PRIMARY_CLICKED &&
     	    dragState != PRIMARY_RECT_DRAG)
@@ -2041,7 +2047,7 @@ static void extendAdjustAP(Widget w, XEvent *event, String *args,
     	else
     	    return;
     }
-    
+       
     /* If "rect" argument has appeared or disappeared, keep dragState up
        to date about which type of drag this is */
     tw->text.dragState = rectDrag ? PRIMARY_RECT_DRAG : PRIMARY_DRAG;

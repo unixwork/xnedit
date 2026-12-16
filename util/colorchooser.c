@@ -791,7 +791,7 @@ static void select_color(cgData *data, int r, int g, int b) {
     data->selected_color = color;
     
     char buf[8];
-    snprintf(buf, 8, "#%02x%02x%02x", r, g, b);
+    snprintf(buf, 7, "#%02x%02x%02x", r, g, b);
     data->parse_textfield_input = 0;
     XmTextFieldSetString(data->textfield, buf);
     data->parse_textfield_input = 1;

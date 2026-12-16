@@ -259,7 +259,7 @@ static const char *getBuildInfo(void)
             Boolean usingDefaultVisual = FindBestVisual(TheDisplay, APP_NAME,
                                                         APP_CLASS, &visual,
                                                         &depth, &map);
-            sprintf(visualStr,"%d-bit %s (ID %#lx%s)",
+            snprintf(visualStr, sizeof(visualStr)-1, "%d-bit %s (ID %#lx%s)",
                     depth,
                     visualClass[visual->class],
                     visual->visualid,
@@ -269,8 +269,9 @@ static const char *getBuildInfo(void)
         bldInfoString = (char*)NEditMalloc(strlen(bldFormat) + strlen(warning) + 1024);
         locale = setlocale(LC_MESSAGES, "");
         
-        const char *xneVersion = XNEDIT_VERSION "\n";     
-        sprintf(bldInfoString, bldFormat,
+        const char *xneVersion = XNEDIT_VERSION "\n";
+        size_t bldInfoString_L = strlen(bldFormat) + strlen(warning) + 1024;    
+        snprintf(bldInfoString, bldInfoString_L-1, bldFormat,
              xneVersion,
              COMPILE_OS, COMPILE_MACHINE, COMPILE_COMPILER,
              linkdate, linktime,
@@ -284,7 +285,7 @@ static const char *getBuildInfo(void)
              locale ? locale : "None");
 
         if (stab == MotifKnownBad)
-            strcat(bldInfoString, warning);
+            strncat(bldInfoString, warning, bldInfoString_L-strlen(bldInfoString)-1);
 
         atexit(freeBuildInfo);
     }
@@ -563,10 +564,10 @@ static void setHelpWinTitle(Widget win, enum HelpTopic topic)
     buf=(char*)NEditMalloc(strlen(topStr) + 24);
     topic++; 
     
-    sprintf(buf, "XNEdit Help (%d)", (int)topic);
+    snprintf(buf, strlen(topStr) + 23, "XNEdit Help (%d)", (int)topic);
     XtVaSetValues(win, XmNiconName, buf, NULL);
     
-    sprintf(buf, "XNEdit Help: %s (%d)", topStr, (int)topic);
+    snprintf(buf, strlen(topStr) + 23, "XNEdit Help: %s (%d)", topStr, (int)topic);
     XtVaSetValues(win, XmNtitle, buf, NULL);
   
     free(buf);
@@ -1046,10 +1047,10 @@ static void helpButtonActionAP(Widget w, XEvent *event, String *args,
         return; /* Shouldn't happen */
 
     /* Compose the button widget name */    
-    strcpy(&buf[0], "helpForm.");
+    strncpy(&buf[0], "helpForm.", sizeof(buf));
     if (strlen(args[0]) <= 70)
     {
-        strcat(&buf[0], args[0]);
+        strncat( &buf[0], args[0], sizeof(buf)-1);
     } else
     {
         fprintf(stderr, "help-button-action: argument too long");

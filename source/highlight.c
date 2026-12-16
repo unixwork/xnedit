@@ -991,9 +991,10 @@ static highlightDataRec *compilePatterns(ColorProfile *colorProfile, Widget dial
     }
     bigPattern = (char*)NEditMalloc(length+1);
     ptr=bigPattern;
+    char *ptr_start = ptr;
     if (patternSrc[patternNum].endRE != NULL) {
         *ptr++ = '('; *ptr++ = '?'; *ptr++ = ':';
-            strcpy(ptr, patternSrc[patternNum].endRE);
+            strncpy(ptr, patternSrc[patternNum].endRE, length-3);
             ptr += strlen(patternSrc[patternNum].endRE);
             *ptr++ = ')';
             *ptr++ = '|';
@@ -1001,7 +1002,7 @@ static highlightDataRec *compilePatterns(ColorProfile *colorProfile, Widget dial
     }
     if (patternSrc[patternNum].errorRE != NULL) {
         *ptr++ = '('; *ptr++ = '?'; *ptr++ = ':';
-            strcpy(ptr, patternSrc[patternNum].errorRE);
+            strncpy(ptr, patternSrc[patternNum].errorRE, length-(ptr-ptr_start));
             ptr += strlen(patternSrc[patternNum].errorRE);
             *ptr++ = ')';
             *ptr++ = '|';
@@ -1012,7 +1013,7 @@ static highlightDataRec *compilePatterns(ColorProfile *colorProfile, Widget dial
             if (compiledPats[subPatIndex].colorOnly)
                 continue;
         *ptr++ = '('; *ptr++ = '?'; *ptr++ = ':';
-            strcpy(ptr, patternSrc[subPatIndex].startRE);
+            strncpy(ptr, patternSrc[subPatIndex].startRE, length-(ptr-ptr_start));
             ptr += strlen(patternSrc[subPatIndex].startRE);
             *ptr++ = ')';
             *ptr++ = '|';

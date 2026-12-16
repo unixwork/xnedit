@@ -212,7 +212,7 @@ void ExecShellCommand(WindowInfo *window, const char *command, int fromMacro)
     if(!TextPosToLineAndCol(window->lastFocus, pos, &line, &column)) {
         line = BufCountLines(window->editorInfo->buffer, 0, pos) + 1;
     }
-    snprintf(lineNumber, 16, "%d", line);
+    snprintf(lineNumber, 15, "%d", line);
     subsCommand = shellCommandSubstitutes(command, fullName, lineNumber);
     if (subsCommand == NULL)
     {
@@ -287,7 +287,7 @@ void ExecCursorLine(WindowInfo *window, int fromMacro)
     if(!TextPosToLineAndCol(window->lastFocus, pos, &line, &column)) {
         line = BufCountLines(window->editorInfo->buffer, 0, pos) + 1;
     }
-    snprintf(lineNumber, 16, "%d", line);
+    snprintf(lineNumber, 15, "%d", line);
     
     subsCommand = shellCommandSubstitutes(cmdText, fullName, lineNumber);
     if (subsCommand == NULL)
@@ -338,7 +338,7 @@ void DoShellMenuCmd(WindowInfo *window, const char *command,
     if(!TextPosToLineAndCol(window->lastFocus, pos, &line, &column)) {
         line = BufCountLines(window->editorInfo->buffer, 0, pos) + 1;
     }
-    snprintf(lineNumber, 16, "%d", line);
+    snprintf(lineNumber, 15, "%d", line);
     
     subsCommand = shellCommandSubstitutes(command, fullName, lineNumber);
     if (subsCommand == NULL)

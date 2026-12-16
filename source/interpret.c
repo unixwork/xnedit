@@ -671,7 +671,7 @@ Symbol *InstallIteratorSymbol(void)
     DataValue value;
     static int interatorNameIndex = 0;
 
-    sprintf(symbolName, ARRAY_ITER_SYM_PREFIX "#%d", interatorNameIndex);
+    snprintf(symbolName, sizeof(symbolName)-1, ARRAY_ITER_SYM_PREFIX "#%d", interatorNameIndex);
     ++interatorNameIndex;
     value.tag = INT_TAG;
     value.val.arrayPtr = NULL;
@@ -709,7 +709,7 @@ Symbol *InstallStringConstSymbol(const char *str)
         return sym;
     }
 
-    sprintf(stringName, "string #%d", stringConstIndex++);
+    snprintf(stringName, sizeof(stringName)-1, "string #%d", stringConstIndex++);
     value.tag = STRING_TAG;
     AllocNStringCpy(&value.val.str, str);
     return(InstallSymbol(stringName, CONST_SYM, value));
@@ -882,7 +882,7 @@ char *AllocStringNCpy(const char *s, int length)
     if (!s)
         s = "";
     p[length] = '\0';                   /* forced \0 */
-    return strncpy(p, s, length);
+    return strncpy(p, s, length-1);
 }
 
 /* 
@@ -897,7 +897,7 @@ int AllocNStringNCpy(NString *string, const char *s, int length)
       return False;
     if (!s)
         s = "";
-    strncpy(string->rep, s, length);
+    strncpy(string->rep, s, length-1);
     string->len = strlen(string->rep); /* re-calculate! */
     return True;
 }
@@ -915,7 +915,7 @@ char *AllocStringCpy(const char *s)
  */
 int AllocNStringCpy(NString *string, const char *s)
 {
-    size_t length = s ? strlen(s) : 0;
+    size_t length = s ? strlen(s)-1 : 0;
     if (!AllocNString(string, length + 1))
         return False;
     if (s)
@@ -1106,7 +1106,7 @@ static void freeSymbolTable(Symbol *symTab)
     --StackP; \
     if (StackP->tag == INT_TAG) { \
         string = AllocString(TYPE_INT_STR_SIZE(int)); \
-        sprintf(string, "%d", StackP->val.n); \
+        snprintf(string, TYPE_INT_STR_SIZE(int)-1, "%d", StackP->val.n); \
     } else if (StackP->tag == STRING_TAG) \
         string = StackP->val.str.rep; \
     else \
@@ -1115,7 +1115,7 @@ static void freeSymbolTable(Symbol *symTab)
 #define PEEK_STRING(string, peekIndex) \
     if ((StackP - peekIndex - 1)->tag == INT_TAG) { \
         string = AllocString(TYPE_INT_STR_SIZE(int)); \
-        sprintf(string, "%d", (StackP - peekIndex - 1)->val.n); \
+        snprintf(string, TYPE_INT_STR_SIZE(int)-1, "%d", (StackP - peekIndex - 1)->val.n); \
     } \
     else if ((StackP - peekIndex - 1)->tag == STRING_TAG) { \
         string = (StackP - peekIndex - 1)->val.str.rep; \
@@ -1233,7 +1233,7 @@ static int pushArgVal(void)
     nArgs = FP_GET_ARG_COUNT(FrameP);
     if (argNum >= nArgs || argNum < 0) {
         char argStr[TYPE_INT_STR_SIZE(argNum)];
-        sprintf(argStr, "%d", argNum + 1);
+        snprintf(argStr, TYPE_INT_STR_SIZE(argNum)-1, "%d", argNum + 1);
         return execError("referenced undefined argument: $args[%s]", argStr);
     }
     PUSH(FP_GET_ARG_N(FrameP, argNum));
@@ -1266,7 +1266,7 @@ static int pushArgArray(void)
         for (argNum = 0; argNum < nArgs; ++argNum) {
             char intStr[TYPE_INT_STR_SIZE(argNum)];
 
-            sprintf(intStr, "%d", argNum + 1);
+            snprintf(intStr, TYPE_INT_STR_SIZE(argNum)-1, "%d", argNum + 1);
             argVal = FP_GET_ARG_N(FrameP, argNum);
             if (!ArrayInsert(resultArray, AllocStringCpy(intStr), &argVal)) {
                 return(execError("array insertion failure", NULL));
@@ -1874,8 +1874,8 @@ static int concat(void)
     len1 = strlen(s1);
     len2 = strlen(s2);
     out = AllocString(len1 + len2 + 1);
-    strncpy(out, s1, len1);
-    strcpy(&out[len1], s2);
+    strncpy(out, s1, len1-1);
+    strcpy(&out[len1], s2-1);
     PUSH_STRING(out, len1 + len2)
     return STAT_OK;
 }
@@ -2232,14 +2232,14 @@ static int makeArrayKeyFromArgs(int nArgs, char **keyString, int leaveParams)
     (*keyString)[0] = 0;
     for (i = nArgs - 1; i >= 0; --i) {
         if (i != nArgs - 1) {
-            strcat(*keyString, ARRAY_DIM_SEP);
+            strncat(*keyString,  ARRAY_DIM_SEP, keyLength-strlen(*keyString));
         }
         PEEK(tmpVal, i)
         if (tmpVal.tag == INT_TAG) {
-            sprintf(&((*keyString)[strlen(*keyString)]), "%d", tmpVal.val.n);
+            snprintf(&((*keyString)[strlen(*keyString)]), keyLength-strlen(*keyString), "%d", tmpVal.val.n);
         }
         else if (tmpVal.tag == STRING_TAG) {
-            strcat(*keyString, tmpVal.val.str.rep);
+            strncat(*keyString, tmpVal.val.str.rep, keyLength-strlen(*keyString));
         }
         else {
             return(execError("can only index array with string or int.", NULL));
@@ -2831,7 +2831,7 @@ static int execError(const char *s1, const char *s2)
 {
     static char msg[MAX_ERR_MSG_LEN];
     
-    sprintf(msg, s1, s2);
+    snprintf(msg, MAX_ERR_MSG_LEN-1, s1, s2);
     ErrMsg = msg;
     return STAT_ERROR;
 }
@@ -3049,7 +3049,7 @@ static void stackdump(int n, int extra)
             case FP_RET_PC_INDEX:           pos = "RetPC";  break;
             default:
                 if (offset < -FP_TO_ARGS_DIST && offset >= -FP_TO_ARGS_DIST - nArgs) {
-                    sprintf(pos = buffer, STACK_DUMP_ARG_PREFIX "%d",
+                    snprintf(pos = buffer, sizeof(buffer)-1, STACK_DUMP_ARG_PREFIX "%d",
                             offset + FP_TO_ARGS_DIST + nArgs + 1);
                 }
                 break;

@@ -4844,7 +4844,7 @@ SetSubValues(Widget w,
 			CellValueGetMask(args[i].name, &cellMask);
 		else if (rowMask || colMask || cellMask)
 			{
-			sprintf(buf, "SetValues() - %s is not a row/column/cell resource",
+			snprintf(buf, sizeof(buf)-1, "SetValues() - %s is not a row/column/cell resource",
 				args[i].name);
 			XmLWarning(w, buf);
 			}
@@ -6772,7 +6772,7 @@ CopyDataCreate(XmLGridWidget g, int selected, int row, int col, int nrow, int nc
 			while (len + buflen + 3 > bufsize)
 				bufsize *= 2;
 			buf = (char *)realloc(buf, bufsize);
-			strcpy(&buf[buflen], cs);
+			strncpy(&buf[buflen], cs, bufsize-buflen-1);
 			buflen += len;
 			if (set == True)
 				free(cs);
@@ -7032,7 +7032,7 @@ CvtXmStringToStr(XmString str)
 			}
 		else
 			c = (char *)realloc(c, size);
-		strcat(c, text);
+		strncat(c, text, size-1);
 		if (sep == True)
 			{
 			len = strlen(c);
@@ -7055,7 +7055,7 @@ WidgetToGrid(Widget w,
 
 	if (!XmLIsGrid(w))
 		{
-		sprintf(buf, "%s - widget not an XmLGrid", funcname);
+		snprintf(buf, sizeof(buf)-1, "%s - widget not an XmLGrid", funcname);
 		XmLWarning(w, buf);
 		return 0;
 		}
@@ -7478,7 +7478,7 @@ DragConvert(Widget w,
 		XtVaGetValues(w, XmNclientData, &data, NULL);
   		*type = XA_STRING;
 		dataCopy = XtMalloc(strlen(data));
-		strncpy(dataCopy, data, strlen(data));
+		strncpy(dataCopy, data, strlen(data)-1);
   		*value = (XtPointer)dataCopy;
   		*length = strlen(data);
   		*format = 8;

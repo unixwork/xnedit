@@ -3379,17 +3379,18 @@ static void exitAP(Widget w, XEvent *event, String *args, Cardinal *nArgs)
         /* List the windows being edited and make sure the
            user really wants to exit */
         ptr = exitMsg;
+        char *ptr_start = ptr;
         lineLen = 0;
         First = True;
-        strcpy(ptr, "Editing: "); ptr += 9; lineLen += 9;
+        strncpy(ptr, "Editing: ", DF_MAX_MSG_LENGTH-10); ptr += 9; lineLen += 9;
         for (win=WindowList; win!=NULL; win=win->next) {
             if (win->editorInfo->master != win)
                 continue;           /* skip clones */
-            sprintf(filename, "%s%s", win->filename, win->fileChanged? "*": "");
+            snprintf(filename, MAXPATHLEN, "%s%s", win->filename, win->fileChanged? "*": "");
             title = filename;
             titleLen = strlen(title);
             if (ptr - exitMsg + titleLen + 30 >= DF_MAX_MSG_LENGTH) {
-                strcpy(ptr, "..."); ptr += 3;
+                strncpy(ptr, "...", DF_MAX_MSG_LENGTH-(ptr_start-ptr)-1); ptr += 3;
                 break;
             }
             if (lineLen + titleLen + (win->next==NULL?5:2) > 50) {
@@ -3397,18 +3398,18 @@ static void exitAP(Widget w, XEvent *event, String *args, Cardinal *nArgs)
                 lineLen = 0;
             }
             if (!First & win->next == NULL) {
-                sprintf(ptr, "and %s.", title);
+                snprintf(ptr, DF_MAX_MSG_LENGTH-(ptr_start-ptr)-1, "and %s.", title);
                 ptr += 5 + titleLen;
                 lineLen += 5 + titleLen;
             } else {
                 First= False;
-                if (win->next == NULL) sprintf(ptr, "%s. ", title);
-                else                   sprintf(ptr, "%s, ", title);
+                if (win->next == NULL) snprintf(ptr, DF_MAX_MSG_LENGTH-1, "%s. ", title);
+                else                   snprintf(ptr, DF_MAX_MSG_LENGTH-1, "%s, ", title);
                 ptr += 2 + titleLen;
                 lineLen += 2 + titleLen;
             }
         }
-        sprintf(ptr, "\n\nExit NEdit?");
+        snprintf(ptr, DF_MAX_MSG_LENGTH-(ptr_start-ptr)-1, "\n\nExit NEdit?");
         resp = DialogF(DF_QUES, window->shell, 2, "Exit", "%s", "Exit",
                 "Cancel", exitMsg);
         if (resp == 2)
@@ -4909,7 +4910,7 @@ static char* getWindowsMenuEntry(const WindowInfo* window)
     char cloneIndex[10];
     
     if (GetCloneIndex(window) > 0) {
-       sprintf(cloneIndex, "<%d>", GetCloneIndex(window));
+       snprintf(cloneIndex, sizeof(cloneIndex)-1, "<%d>", GetCloneIndex(window));
     } else {
        cloneIndex[0] = '\0';
     }
@@ -5414,7 +5415,7 @@ static void updateWindowSizeMenu(WindowInfo *win)
     XmToggleButtonSetState(win->size80x80DefItem, rows==80&&cols==80,False);
     if ((rows!=24 && rows!=40 && rows!=60 && rows!=80) || cols!=80) {
         XmToggleButtonSetState(win->sizeCustomDefItem, True, False);
-        sprintf(title, "Custom... (%d x %d)", rows, cols);
+        snprintf(title, sizeof(title)-1, "Custom... (%d x %d)", rows, cols);
         XtVaSetValues(win->sizeCustomDefItem,
                 XmNlabelString, st1=XmStringCreateSimple(title), NULL);
         XmStringFree(st1);
@@ -5642,7 +5643,7 @@ void AddBGMenuAction(Widget widget)
 
     if (table == NULL) {
     char translations[MAX_ACCEL_LEN + 25];
-    snprintf(translations, MAX_ACCEL_LEN + 25, "%s: post_window_bg_menu()\n",GetPrefBGMenuBtn());
+    snprintf(translations, MAX_ACCEL_LEN + 24, "%s: post_window_bg_menu()\n",GetPrefBGMenuBtn());
         table = XtParseTranslationTable(translations);
     }
     XtOverrideTranslations(widget, table);
@@ -5843,7 +5844,7 @@ static int shortPrefAskDefault(Widget parent, Widget w, const char *settingName)
         return False;
     }
     
-    sprintf(msg, "%s: %s\nSave as default for future windows as well?",
+    snprintf(msg, sizeof(msg)-1, "%s: %s\nSave as default for future windows as well?",
             settingName, XmToggleButtonGetState(w) ? "On" : "Off");
     switch (DialogF (DF_QUES, parent, 3, "Save Default", msg, "Yes", "No",
             "Cancel"))

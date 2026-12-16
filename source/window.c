@@ -1501,7 +1501,7 @@ void CloseWindow(WindowInfo *window)
        it's running the macro calling us, don't close it, make it Untitled */
     if (keepWindow || (WindowList == window && window->next == NULL)) {
         window->filename[0] = '\0';
-        UniqueUntitledName(name);
+        UniqueUntitledName(name,MAXPATHLEN);
         CLEAR_ALL_LOCKS(window->lockReasons);
         window->fileMode = 0;
         window->fileUid = 0;
@@ -1728,8 +1728,8 @@ WindowInfo *FindWindowWithFile(const char *name, const char *path)
         char fullname[MAXPATHLEN + 1];
         struct stat attribute;
 
-        strncpy(fullname, path, MAXPATHLEN);
-        strncat(fullname, name, MAXPATHLEN);
+        strncpy(fullname, path, MAXPATHLEN-1);
+        strncat(fullname, name, MAXPATHLEN-1);
         fullname[MAXPATHLEN] = '\0';
 
         if (0 == stat(fullname, &attribute)) {
@@ -3642,12 +3642,12 @@ void UpdateStatsLine(WindowInfo *window)
             (window->fileFormat == MAC_FILE_FORMAT ? " Mac" : "");
     int nCursors = TextNumCursors(window->lastFocus);
     if (!TextPosToLineAndCol(window->lastFocus, pos, &line, &colNum)) {
-        sprintf(string, "%s%s%s %d bytes", window->path, window->filename,
+        snprintf(string, strlen(window->filename) + strlen(window->path) + 44, "%s%s%s %d bytes", window->path, window->filename,
                 format, window->editorInfo->buffer->length);
         if(nCursors == 1) {
-            snprintf(slinecol, 42, "S: --- L: ---  C: ---");
+            snprintf(slinecol, 41, "S: --- L: ---  C: ---");
         } else {
-            snprintf(slinecol, 42, "%d cursors", nCursors);
+            snprintf(slinecol, 41, "%d cursors", nCursors);
         }
     } else {
         if(nCursors == 1) {
@@ -3668,20 +3668,22 @@ void UpdateStatsLine(WindowInfo *window)
                     }
                     charCount++;
                 }
-                snprintf(slinecol, 42, "S: %ld L: %d  C: %d", charCount, line, colNum);
+                snprintf(slinecol, 41, "S: %ld L: %d  C: %d", charCount, line, colNum);
             } else {
-                snprintf(slinecol, 42, "S: --- L: %d  C: %d", line, colNum);
+                snprintf(slinecol, 41, "S: --- L: %d  C: %d", line, colNum);
             }
             NEditFree(selection);
         } else {
-            snprintf(slinecol, 42, "%d cursors", nCursors);
+            snprintf(slinecol, 41, "%d cursors", nCursors);
         }
         if (window->showLineNumbers)
-            sprintf(string, "%s%s%s byte %d of %d", window->path,
+            snprintf(string, strlen(window->filename) + strlen(window->path)+44,
+                   "%s%s%s byte %d of %d", window->path,
                     window->filename, format, pos, 
                     window->editorInfo->buffer->length);
         else
-            sprintf(string, "%s%s%s %d bytes", window->path,
+            snprintf(string, strlen(window->filename) + strlen(window->path)+44,
+                   "%s%s%s %d bytes", window->path,
                     window->filename, format, window->editorInfo->buffer->length);
     }
     
@@ -4615,7 +4617,7 @@ void _RefreshTabState(WindowInfo *win)
     char cloneIndex[10];
     
     if (GetCloneIndex(win) > 0) {
-       sprintf(cloneIndex, "<%d>", GetCloneIndex(win));
+       snprintf(cloneIndex, sizeof(cloneIndex)-1, "<%d>", GetCloneIndex(win));
     } else {
        cloneIndex[0] = '\0';
     }
@@ -4625,11 +4627,11 @@ void _RefreshTabState(WindowInfo *win)
        "*" (modified) will change per label alignment setting */
     XtVaGetValues(win->tab, XmNalignment, &alignment, NULL);
     if (alignment != XmALIGNMENT_END) {
-       snprintf(labelString, sizeof(labelString),"%s%s", 
+       snprintf(labelString, sizeof(labelString)-1,"%s%s", 
                win->fileChanged? "*" : "",
                win->filename);
     } else {
-       snprintf(labelString, sizeof(labelString), "%s%s%s",
+       snprintf(labelString, sizeof(labelString)-1, "%s%s%s",
                win->filename,
               cloneIndex,
                win->fileChanged? "*" : "");
@@ -5879,7 +5881,7 @@ WindowInfo *DetachDocument(WindowInfo *window)
     
     //WinGeometry geometry = WindowGetGeometry(window);
     //char geometryStr[64];
-    //snprintf(geometryStr, 64, "%dx%d", geometry.cols, geometry.rows);
+    //snprintf(geometryStr, 63, "%dx%d", geometry.cols, geometry.rows);
     
     /* get current window size */
     Dimension width, height;
@@ -6047,7 +6049,7 @@ void MoveDocumentDialog(WindowInfo *window)
     if (!IsTopDocument(win) || win->shell == window->shell)
         continue;
     
-    snprintf(tmpStr, sizeof(tmpStr), "%s%s",
+    snprintf(tmpStr, sizeof(tmpStr)-1, "%s%s",
                 win->filenameSet? win->path : "", win->filename);
 
     list[nList] = XmStringCreateSimple(tmpStr);
@@ -6065,7 +6067,7 @@ void MoveDocumentDialog(WindowInfo *window)
     /* create the dialog */
     parent = window->shell;
     popupTitle = XmStringCreateSimple("Move Document");
-    snprintf(tmpStr, sizeof(tmpStr),
+    snprintf(tmpStr, sizeof(tmpStr)-1,
             "Move %s into window of", window->filename);
     s1 = XmStringCreateSimple(tmpStr);
     ac = 0;
@@ -6405,9 +6407,9 @@ void SetEncErrors(WindowInfo *window, EncError *errors, size_t numErrors, Boolea
                     break;
                 }
             }
-            snprintf(buf, 32, "%.*s", len, errors[i].str);
+            snprintf(buf, 31, "%.*s", len, errors[i].str);
         } else {
-            snprintf(buf, 32, "0x%02X", errors[i].c);
+            snprintf(buf, 31, "0x%02X", errors[i].c);
         }
         strErrors[i] = XmStringCreateSimple(buf);
     }

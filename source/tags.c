@@ -240,7 +240,7 @@ static int addTag(const char *name, const char *file, int lang,
     if (*file == '/')
         strncpy(newfile, file, MAXPATHLEN);
     else
-        snprintf(newfile, MAXPATHLEN, "%s%s", path, file);
+        snprintf(newfile, MAXPATHLEN-1, "%s%s", path, file);
     newfile[MAXPATHLEN - 1] = '\0';
 
     NormalizePathname(newfile);

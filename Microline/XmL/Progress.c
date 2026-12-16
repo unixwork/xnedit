@@ -450,7 +450,7 @@ DrawBarMeter(XmLProgressWidget p,
 		percent = 0;
 
 	/* percent complete */
-	sprintf(c, "%d%c", percent, '%');
+	snprintf(c, sizeof(c)-1, "%d%c", percent, '%');
 	str = XmStringCreateSimple(c);
 	XmStringExtent(p->progress.renderTable, str, &strWidth, &strHeight);
 	if (p->progress.showPercentage)
@@ -539,15 +539,15 @@ TimeStr(char *c,
 	if (h > 99)
 		h = 99;
 	if (h > 0 && m < 10)
-		sprintf(c, "%d:0%d hr", h, m);
+		snprintf(c, 9, "%d:0%d hr", h, m);
 	else if (h > 0)
-		sprintf(c, "%d:%d hr", h, m);
+		snprintf(c, 9, "%d:%d hr", h, m);
 	else if (m > 0 && s < 10)
-		sprintf(c, "%d:0%d min", m, s);
+		snprintf(c, 9, "%d:0%d min", m, s);
 	else if (m > 0)
-		sprintf(c, "%d:%d min", m, s);
+		snprintf(c, 9, "%d:%d min", m, s);
 	else
-		sprintf(c, "%d sec", s);
+		snprintf(c, 9, "%d sec", s);
 	}
 
 static Boolean

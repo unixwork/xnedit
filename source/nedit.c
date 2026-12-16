@@ -900,7 +900,7 @@ static int checkDoMacroArg(const char *macro)
        since they are typically invoking a single routine) */
     macroLen = strlen(macro);
     tMacro = (char*)NEditMalloc(strlen(macro)+2);
-    strncpy(tMacro, macro, macroLen);
+    strncpy(tMacro, macro, macroLen-1);
     tMacro[macroLen] = '\n';
     tMacro[macroLen+1] = '\0';
     
@@ -1036,8 +1036,8 @@ static void patchResourcesForVisual(void)
                 /* Qualify by application name to prevent them from being
                    converted against the wrong colormap. */
                 char buf[1024];
-                snprintf(buf, 2, "*%s", APP_NAME);
-                strcat(buf, fallbackResources[resIndex]);
+                snprintf(buf, 1023, "*%s", APP_NAME);
+                strncat(buf, fallbackResources[resIndex], sizeof(buf)-1);
                 XrmPutLineResource(&db, buf);
             }
         }
@@ -1105,8 +1105,8 @@ static void patchResourcesForKDEbug(void)
         char* type;
         XrmValue resValue;
         
-        snprintf(name, 128, "%s%s", APP_NAME, resource);
-        snprintf(class, 128, "%s%s", APP_CLASS, resource); /* Is this ok ? */
+        snprintf(name, 127, "%s%s", APP_NAME, resource);
+        snprintf(class, 127, "%s%s", APP_CLASS, resource); /* Is this ok ? */
         
         if (XrmGetResource(db, name, class, &type, &resValue) &&
             !strcmp(type, XmRString))

@@ -1959,9 +1959,9 @@ static void selectColorCB(Widget w, XtPointer clientData, XtPointer callData)
         g /= 257;
         b /= 257;
         char buf[32];
-        snprintf(buf, 32, "#%02x%02x%02x", r, g, b);
+        snprintf(buf, 31, "#%02x%02x%02x", r, g, b);
         // alternative format
-        //snprintf(buf, 32, "rgb:%02x/%02x/%02x", r, g, b);
+        //snprintf(buf, 31, "rgb:%02x/%02x/%02x", r, g, b);
         XmTextSetString(textfield, buf);
     }
 
@@ -2035,7 +2035,7 @@ void EditHighlightStyles(const char *initialStyle)
         size_t currentColorProfileNameLen = strlen(currentColorProfileName);
         size_t tlStrAlloc = currentColorProfileNameLen + topLblStrLen + 20;
         char *tlStr = NEditMalloc(tlStrAlloc);
-        snprintf(tlStr, tlStrAlloc, "Color Profile: %s\n%s", currentColorProfileName, topLblStr);
+        snprintf(tlStr, tlStrAlloc-1, "Color Profile: %s\n%s", currentColorProfileName, topLblStr);
         s1=MKSTRING(tlStr);
         free(tlStr);
     } else {
@@ -2523,18 +2523,18 @@ static highlightStyleRec *copyHighlightStyleRec(highlightStyleRec *hs)
     
     newHS = (highlightStyleRec *)NEditMalloc(sizeof(highlightStyleRec));
     newHS->name = (char*)NEditMalloc(strlen(hs->name)+1);
-    strcpy(newHS->name, hs->name);
+    strncpy(newHS->name, hs->name, strlen(hs->name));
     if (hs->color == NULL)
         newHS->color = NULL;
     else {
     newHS->color = (char*)NEditMalloc(strlen(hs->color)+1);
-    strcpy(newHS->color, hs->color);
+    strncpy(newHS->color, hs->color, strlen(hs->color));
     }
     if (hs->bgColor == NULL)
         newHS->bgColor = NULL;
     else {
     newHS->bgColor = (char*)NEditMalloc(strlen(hs->bgColor)+1);
-    strcpy(newHS->bgColor, hs->bgColor);
+    strncpy(newHS->bgColor, hs->bgColor, strlen(hs->bgColor));
     }
     newHS->font = hs->font;
     return newHS;
@@ -3818,7 +3818,7 @@ static highlightPattern *readDialogFields(int silent)
     XtVaGetValues(HighlightDialog.styleOptMenu, XmNmenuHistory, &selectedItem, NULL);
     XtVaGetValues(selectedItem, XmNuserData, &style, NULL);
     pat->style = (char*)NEditMalloc(strlen(style) + 1);
-    strcpy(pat->style, style);
+    strncpy(pat->style, style, strlen(style));
     
 
     /* read the endRE field */
@@ -4131,6 +4131,6 @@ static char *intToStr(int i)
 {
     static char outBuf[12];
     
-    sprintf(outBuf, "%d", i);
+    snprintf(outBuf, sizeof(outBuf)-1, "%d", i);
     return outBuf;
 }

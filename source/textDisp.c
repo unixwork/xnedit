@@ -4916,7 +4916,7 @@ static void redrawLineNumbers(textDisp *textD, int top, int height, int clearAll
         lineStart = textD->lineStarts[visLine];
         if (lineStart != -1 && (lineStart==0 ||
                 BufGetCharacter(textD->buffer, lineStart-1)=='\n')) {
-            snprintf(lineNumString, 12, "%*d", nCols, line);
+            snprintf(lineNumString, 11, "%*d", nCols, line);
             XftDrawString8(
                     textD->d,
                     &textD->colorProfile->lineNoFgColor,
