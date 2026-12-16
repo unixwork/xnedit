@@ -3259,11 +3259,11 @@ SetActiveTab(XmLFolderWidget f,
 		managedW = mw;
 	    }
 	  if (!managedW)
-	    {
-	      sprintf(buf, "SetActiveTab() - managed widget named ");
-	      strcat(buf, fc->folder.managedName);
-	      strcat(buf, " not found");
-	      XmLWarning(child, buf);
+             { size_t bufl = sizeof("SetActiveTab() - managed widget named ");
+               snprintf(buf, sizeof(buf)-1, "SetActiveTab() - managed widget named ");
+               strncat(buf, fc->folder.managedName, sizeof(buf)-1-strlen(buf));
+               strncat(buf, " not found",sizeof(buf)-1-strlen(buf));
+	       XmLWarning(child, buf);
 	    }
 	}
       else
@@ -3704,7 +3704,7 @@ XmLFolderAddBitmapTab(Widget w,
   inactPix = XCreatePixmapFromBitmapData(dpy, root, bitmapBits,
 					 bitmapWidth, bitmapHeight, f->folder.inactiveFg,
 					 f->folder.inactiveBg, depth);
-  sprintf(name, "tab%d", f->folder.tabCount);
+  snprintf(name, sizeof(name)-1, "tab%d", f->folder.tabCount);
   tab = XtVaCreateManagedWidget(name,
 				f->folder.tabWidgetClass, w,
 				XmNrenderTable, f->folder.renderTable,
@@ -3737,7 +3737,7 @@ XmLFolderAddBitmapTabForm(Widget w,
   f = (XmLFolderWidget)w;
   tab = XmLFolderAddBitmapTab(w, string, bitmapBits,
 			      bitmapWidth, bitmapHeight);
-  sprintf(name, "form%d", f->folder.tabCount);
+  snprintf(name, sizeof(name)-1, "form%d", f->folder.tabCount);
   form = XtVaCreateManagedWidget(name,
 				 xmFormWidgetClass, w,
 				 XmNbackground, f->core.background_pixel,
@@ -3760,7 +3760,7 @@ XmLFolderAddTab(Widget w,
       return 0;
     }
   f = (XmLFolderWidget)w;
-  sprintf(name, "tab%d", f->folder.tabCount);
+  snprintf(name, sizeof(name)-1, "tab%d", f->folder.tabCount);
   tab = XtVaCreateManagedWidget(name,
 				f->folder.tabWidgetClass, w,
 				XmNrenderTable, f->folder.renderTable,
@@ -3785,7 +3785,7 @@ XmLFolderAddTabFromClass(Widget w,
       return 0;
     }
   f = (XmLFolderWidget)w;
-  sprintf(name, "tab%d", f->folder.tabCount);
+  snprintf(name, sizeof(name)-1, "tab%d", f->folder.tabCount);
 
   tab = XtVaCreateManagedWidget(name,
 								f->folder.tabWidgetClass,
@@ -3814,7 +3814,7 @@ XmLFolderAddTabForm(Widget w,
     }
   f = (XmLFolderWidget)w;
   tab = XmLFolderAddTab(w, string);
-  sprintf(name, "form%d", f->folder.tabCount);
+  snprintf(name, sizeof(name)-1, "form%d", f->folder.tabCount);
   form = XtVaCreateManagedWidget(name,
 				 xmFormWidgetClass, w,
 				 XmNbackground, f->core.background_pixel,

@@ -1,4 +1,4 @@
-XNEdit Version 1.6, December 2024
+XNEdit Version 1.6, December 2026
 =================================
 
 XNEdit is a multi-purpose text editor for the X Window System, which combines

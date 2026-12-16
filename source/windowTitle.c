@@ -137,7 +137,7 @@ static char* safeStrCpy(char* dest, char* destEnd, const char* source)
        return(dest + len);
    }
    else {
-       strncpy(dest, source, destEnd - dest);
+       strncpy(dest, source, destEnd - dest-1);
        *destEnd = '\0';
        return(destEnd);
    }
@@ -228,7 +228,6 @@ static void compressWindowTitle(char *title)
         }
     } while (modified == True);
 }
-
 
 /*
 ** Format the windows title using a printf like formatting string.
@@ -459,7 +458,7 @@ char *FormatWindowTitle(const char* filename,
        {
                char* value = XmTextGetString(etDialog.ndirW);
                char buf[16];
-               snprintf(&buf[0], 16, "%d", noOfComponents);
+               snprintf(&buf[0], 15, "%d", noOfComponents);
                if (strcmp(&buf[0], value)) /* Don't overwrite unless diff. */
                       SetIntText(etDialog.ndirW, noOfComponents);
                NEditFree(value);
@@ -657,8 +656,8 @@ static void appendToFormat(const char* string)
 {
     char *format = XmTextGetString(etDialog.formatW);
     char *buf = (char*)NEditMalloc(strlen(string) + strlen(format) + 1);
-    strcpy(buf, format);
-    strcat(buf, string);
+    strncpy(buf, format, strlen(string)-1 + strlen(format));
+    strncat(buf, string, strlen(string)-1 + strlen(format) - strlen(buf));
     XmTextSetString(etDialog.formatW, buf);
     NEditFree(format);
     NEditFree(buf);
@@ -714,8 +713,9 @@ static void removeFromFormat(const char* string)
     
     /* Remove leading and trailing space */
     pos = format;
+    char *pos_start= pos;
     while (*pos == ' ') ++pos;
-    strcpy(format, pos);
+    strncpy(format, pos, strlen(format)-1);
     
     pos = format + strlen(format) - 1;
     while (pos >= format && *pos == ' ')
@@ -799,7 +799,7 @@ static void toggleShortStatusCB(Widget w, XtPointer clientData, XtPointer callDa
         if (pos)
         {
                  char* tmp = (char*)NEditMalloc((strlen(format)+2)*sizeof(char));
-        strncpy(tmp, format, (size_t)(pos-format+1));
+        strncpy(tmp, format, (size_t)(pos-format));
         tmp[pos-format+1] = 0;
         strcat(tmp, "*");
         strcat(tmp, pos+1);
@@ -923,7 +923,7 @@ static void enterMaxDirCB(Widget w, XtPointer clientData, XtPointer callData)
         if (pos)
         {
                  char* tmp = (char*)NEditMalloc((strlen(format)+2)*sizeof(char));
-        strncpy(tmp, format, (size_t)(pos-format+1));
+        strncpy(tmp, format, (size_t)(pos-format));
         tmp[pos-format+1] = 0;
         strcat(tmp, &insert[0]);
         strcat(tmp, pos+1);
@@ -935,7 +935,7 @@ static void enterMaxDirCB(Widget w, XtPointer clientData, XtPointer callData)
         for (i=0; i<=9; ++i)
         {
             char buf[20];
-        snprintf(&buf[0], 20, "%%%dd", i);
+        snprintf(&buf[0], 19, "%%%dd", i);
         if (i != maxComp)
         {
             pos = strstr(format, &buf[0]);
@@ -962,7 +962,7 @@ static void enterMaxDirCB(Widget w, XtPointer clientData, XtPointer callData)
         {
             char buf[20];
         char *pos;
-        snprintf(&buf[0], 20, "%%%dd", i);
+        snprintf(&buf[0], 19, "%%%dd", i);
         pos = strstr(format, &buf[0]);
         if (pos)
         {
@@ -1458,16 +1458,16 @@ void EditCustomTitleFormat(WindowInfo *window)
      * 'real world' defaults as possible when testing the effect
      * of different formatting strings.
      */
-    strcpy(etDialog.path, window->path);
-    strcpy(etDialog.filename, window->filename);
+    strncpy(etDialog.path, window->path, MAXPATHLEN-1);
+    strncpy(etDialog.filename, window->filename, MAXPATHLEN-1);
 #ifndef VMS
-    strcpy(etDialog.viewTag, GetClearCaseViewTag() != NULL ?
+    strncpy(etDialog.viewTag, GetClearCaseViewTag() != NULL ?
                              GetClearCaseViewTag() :
-                             "viewtag");
+                             "viewtag", MAXPATHLEN-1);
 #endif /* VMS */
-    strcpy(etDialog.serverName, IsServer ?
+    strncpy(etDialog.serverName, IsServer ?
                              GetPrefServerName() :
-                             "servername");
+                             "servername", MAXPATHLEN-1);
     etDialog.isServer    = IsServer;
     etDialog.filenameSet = window->filenameSet;
     etDialog.lockReasons = window->lockReasons;

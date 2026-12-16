@@ -250,11 +250,11 @@ static char* CreateFontName(FcChar8 *family, FcChar8 *style) {
     char *name = NEditMalloc(len);
     
     if(!family) {
-        snprintf(name, len, "-");
+        snprintf(name, len-1, "-");
     } else if(style) {
-        snprintf(name, len, "%s %s", (char*)family, (char*)style);
+        snprintf(name, len-1, "%s %s", (char*)family, (char*)style);
     } else {
-        snprintf(name, len, "%s", (char*)family);
+        snprintf(name, len-1, "%s", (char*)family);
     }
     return name;
 }
@@ -359,7 +359,7 @@ static void MatchFont(const char *name, XmString *retName, XmString *retSize)
         }
         if(FcPatternGetDouble(font, FC_SIZE, 0, &fontSize) == FcResultMatch) {
             char buf[8];
-            snprintf(buf, 8, "%d", (int)fontSize);
+            snprintf(buf, 7, "%d", (int)fontSize);
             *retSize = XmStringCreateSimple(buf);
         }
         FcPatternDestroy(font);
@@ -372,7 +372,7 @@ static void CreateSizeList(Widget w)
     XmStringTable items = NEditCalloc(30, sizeof(XmString));
     char buf[8];
     for(int i=0;i<30;i++) {
-        snprintf(buf, 8, "%d", i+5);
+        snprintf(buf, 7, "%d", i+5);
         items[i] = XmStringCreateSimple(buf);
     }
     
@@ -421,14 +421,14 @@ static char* GetFontString(FontSelector *sel)
     if(style && size) {
         outLen = fontLen + styleLen + sizeLen + 16;
         out = XtMalloc(outLen);
-        snprintf(out, outLen, "%s:style=%s:size=%s", font, style, size);
+        snprintf(out, outLen-1, "%s:style=%s:size=%s", font, style, size);
         XmTextSetString(sel->name, out);
         XtFree(size);
         return out;
     } else if(size) {
         outLen = fontLen + sizeLen + 16;
         out = XtMalloc(outLen);
-        snprintf(out, outLen, "%s:size=%s", font, size);
+        snprintf(out, outLen-1, "%s:size=%s", font, size);
         XmTextSetString(sel->name, out);
         XtFree(size);
         return out;
@@ -782,9 +782,9 @@ char* FontNameAddAttribute(
     
     if(b < len) {
         if(b > 0 && name[b-1] == ':') b--;
-        snprintf(newfont, newlen, "%.*s%.*s:%s=%s", b, name, (int)(len-e), name+e, attribute, value);
+        snprintf(newfont, newlen-1, "%.*s%.*s:%s=%s", b, name, (int)(len-e), name+e, attribute, value);
     } else {
-        snprintf(newfont, newlen, "%s:%s=%s", name, attribute, value);
+        snprintf(newfont, newlen-1, "%s:%s=%s", name, attribute, value);
     }
     
     return newfont;

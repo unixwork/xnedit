@@ -35,6 +35,7 @@
 #include "../util/utils.h"
 #include "../util/prefFile.h"
 #include "../util/system.h"
+#include "../util/nedit_malloc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,7 +76,7 @@ typedef struct
 
 static void timeOutProc(Boolean *timeOutReturn, XtIntervalId *id);
 static int startServer(const char *message, const char *commandLine);
-static CommandLine processCommandLine(int argc, char** argv);
+static CommandLine processCommandLine(int argc, char** argv, size_t *Shell_Len);
 static void parseCommandLine(int argc, char **arg, CommandLine *cmdLine);
 static void nextArg(int argc, char **argv, int *argIndex);
 static void copyCommandLineArg(CommandLine *cmdLine, const char *arg);
@@ -85,7 +86,7 @@ static Boolean findExistingServer(XtAppContext context,
                                   Atom serverExistsAtom);
 static void startNewServer(XtAppContext context,
                            Window rootWindow,
-                           char* commandLine,
+                           char* commandLine, size_t Shell_Len,
                            Atom serverExistsAtom);
 static void waitUntilRequestProcessed(XtAppContext context,
                                       Window rootWindow,
@@ -183,7 +184,7 @@ static void addToFileList(const char *path)
         item->waitForFileOpenAtom = None;
         item->waitForFileClosedAtom = None;
         item->path = (char*)malloc(strlen(path)+1);
-        strcpy(item->path, path);
+        strncpy(item->path, path, strlen(path));
         item->next = fileListHead.fileList;
         fileListHead.fileList = item;
     }
@@ -216,6 +217,7 @@ int main(int argc, char **argv)
     XtAppContext context;
     Window rootWindow;
     CommandLine commandLine;
+    size_t Shell_Len;
     Atom serverExistsAtom, serverRequestAtom;
     XrmDatabase prefDB;
     Boolean serverExists;
@@ -237,7 +239,7 @@ int main(int argc, char **argv)
     /* Process the command line before calling XtOpenDisplay, because the
        latter consumes certain command line arguments that we still need
        (-icon, -geometry ...) */
-    commandLine = processCommandLine(argc, argv);
+    commandLine = processCommandLine(argc, argv, &Shell_Len);
         
     /* Open the display and find the root window */
     TheDisplay = XtOpenDisplay (context, NULL, APP_NAME, APP_CLASS, NULL,
@@ -267,7 +269,7 @@ int main(int argc, char **argv)
     if (Preferences.serverName[0] == '\0') {
         const char* viewTag = GetClearCaseViewTag();
         if (viewTag != NULL && strlen(viewTag) < MAXPATHLEN) {
-            strcpy(Preferences.serverName, viewTag);
+            strncpy(Preferences.serverName, viewTag, MAXPATHLEN-1);
         }
     }
     
@@ -287,7 +289,7 @@ int main(int argc, char **argv)
                                       serverExistsAtom);
 
     if (serverExists == False)
-        startNewServer(context, rootWindow, commandLine.shell, serverExistsAtom);
+        startNewServer(context, rootWindow, commandLine.shell, Shell_Len, serverExistsAtom); 
 
     waitUntilRequestProcessed(context,
                               rootWindow,
@@ -297,8 +299,8 @@ int main(int argc, char **argv)
     waitUntilFilesOpenedOrClosed(context, rootWindow);
 
     XtCloseDisplay(TheDisplay);
-    XtFree(commandLine.shell);
-    XtFree(commandLine.serverRequest);
+    NEditFree(commandLine.shell);
+    NEditFree(commandLine.serverRequest);
     return 0;
 }
 
@@ -393,7 +395,7 @@ static Boolean findExistingServer(XtAppContext context,
 
 static void startNewServer(XtAppContext context,
                            Window rootWindow,
-                           char* commandLine,
+                           char* commandLine, size_t Shell_Len,
                            Atom serverExistsAtom)
 {
     Boolean timeOut = False;
@@ -406,8 +408,8 @@ static void startNewServer(XtAppContext context,
        in commandLine.shell. Moreover, if no server name was specified, it
        may have defaulted to the ClearCase view tag. */
     if (Preferences.serverName[0] != '\0') {
-        strcat(commandLine, " -svrname ");
-        strcat(commandLine, Preferences.serverName);
+        strncat(commandLine, " -svrname ", Shell_Len-1);
+        strncat(commandLine, Preferences.serverName, Shell_Len-1);
     }
     switch (startServer("No servers available, start one? (y|n) [y]: ",
                         commandLine))
@@ -484,12 +486,12 @@ static int startServer(const char *message, const char *commandLineArgs)
     }
     
     /* start the server */
-    commandLine = XtMalloc(strlen(Preferences.serverCmd) +
+    commandLine = NEditMalloc(strlen(Preferences.serverCmd) +
             strlen(commandLineArgs) + 3);
-    sprintf(commandLine, "%s %s", Preferences.serverCmd, commandLineArgs);
+    snprintf(commandLine, strlen(Preferences.serverCmd) +strlen(commandLineArgs) + 2, "%s %s", Preferences.serverCmd, commandLineArgs);
 
     sysrc=system(commandLine);
-    XtFree(commandLine);
+    NEditFree(commandLine);
     
     if (sysrc==0)
        return 0;
@@ -502,7 +504,7 @@ static int startServer(const char *message, const char *commandLineArgs)
  * -svrname if nc wants a named server, so nedit will match. Special
  * characters are protected from the shell by escaping EVERYTHING with \
  */
-static CommandLine processCommandLine(int argc, char** argv)
+static CommandLine processCommandLine(int argc, char** argv, size_t *Shell_Len)
 {
     CommandLine commandLine;
     int i;
@@ -511,7 +513,8 @@ static CommandLine processCommandLine(int argc, char** argv)
     for (i=1; i<argc; i++) {
         length += 1 + strlen(argv[i])*4 + 2;
     }
-    commandLine.shell = XtMalloc(length+1 + 9 + MAXPATHLEN);
+    *Shell_Len= length+1 + 9 + MAXPATHLEN;
+    commandLine.shell = NEditMalloc(length+1 + 9 + MAXPATHLEN);
     *commandLine.shell = '\0';
 
     /* Convert command line arguments into a command string for the server */
@@ -550,10 +553,12 @@ static void parseCommandLine(int argc, char **argv, CommandLine *commandLine)
     {
        length = MAX_RECORD_HEADER_LENGTH;
     }
-    commandString = XtMalloc(length+1);
+    commandString = NEditMalloc(length+1);
     
     /* Parse the arguments and write the output string */
     outPtr = commandString;
+    char *outPtr_start = outPtr;
+    
     for (i=1; i<argc; i++) {
         if (opts && !strcmp(argv[i], "--")) { 
             opts = False; /* treat all remaining arguments as filenames */
@@ -628,7 +633,7 @@ static void parseCommandLine(int argc, char **argv, CommandLine *commandLine)
            commandLine->serverRequest = NULL;
            return;
         }
-            strcat(path, name);
+            strncat(path, name, MAXPATHLEN-1-strlen(path)-strlen(name));
         
         /* determine if file is to be openned in new tab, by
            factoring the options -group, -tabbed & -untabbed */
@@ -650,21 +655,21 @@ static void parseCommandLine(int argc, char **argv, CommandLine *commandLine)
                The "long" cast on strlen() is necessary because size_t
                is 64 bit on Alphas, and 32-bit on most others.  There is
                no printf format specifier for "size_t", thanx, ANSI. */
-            sprintf(outPtr, "%d %d %d %d %d %ld %ld %ld %ld\n%n", lineNum,
+            snprintf(outPtr, length-(outPtr-outPtr_start), "%d %d %d %d %d %ld %ld %ld %ld\n%n", lineNum,
             read, create, iconic, isTabbed, (long) strlen(path), 
             (long) strlen(toDoCommand), (long) strlen(langMode),
             (long) strlen(geometry), &charsWritten);
             outPtr += charsWritten;
-            strcpy(outPtr, path);
+            strncpy(outPtr, path, length-(outPtr-outPtr_start));
             outPtr += strlen(path);
             *outPtr++ = '\n';
-            strcpy(outPtr, toDoCommand);
+            strncpy(outPtr, toDoCommand, length-(outPtr-outPtr_start));
             outPtr += strlen(toDoCommand);
             *outPtr++ = '\n';
-            strcpy(outPtr, langMode);
+            strncpy(outPtr, langMode, length-(outPtr-outPtr_start));
             outPtr += strlen(langMode);
             *outPtr++ = '\n';
-            strcpy(outPtr, geometry);
+            strncpy(outPtr, geometry, length-(outPtr-outPtr_start));
             outPtr += strlen(geometry);
             *outPtr++ = '\n';
 
@@ -684,17 +689,17 @@ static void parseCommandLine(int argc, char **argv, CommandLine *commandLine)
      * iconic state (and optional language mode and geometry).
      */
     if (toDoCommand[0] != '\0' || fileCount == 0) {
-    sprintf(outPtr, "0 0 0 %d %d 0 %ld %ld %ld\n\n%n", iconic, tabbed,
+    snprintf(outPtr, length-(outPtr-outPtr_start), "0 0 0 %d %d 0 %ld %ld %ld\n\n%n", iconic, tabbed,
         (long) strlen(toDoCommand),
         (long) strlen(langMode), (long) strlen(geometry), &charsWritten);
     outPtr += charsWritten;
-    strcpy(outPtr, toDoCommand);
+    strncpy(outPtr, toDoCommand, length-(outPtr-outPtr_start));
     outPtr += strlen(toDoCommand);
     *outPtr++ = '\n';
-    strcpy(outPtr, langMode);
+    strncpy(outPtr, langMode, length-(outPtr-outPtr_start));
     outPtr += strlen(langMode);
     *outPtr++ = '\n';
-    strcpy(outPtr, geometry);
+    strncpy(outPtr, geometry, length-(outPtr-outPtr_start));
     outPtr += strlen(geometry);
     *outPtr++ = '\n';
     }

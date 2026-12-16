@@ -87,7 +87,7 @@ int PromptForNewFile(WindowInfo *window, char *prompt, FileSelection *file,
     	int *fileFormat);
 int CheckReadOnly(WindowInfo *window);
 void RemoveBackupFile(WindowInfo *window);
-void UniqueUntitledName(char *name);
+void UniqueUntitledName(char *name, size_t len);
 void CheckForChangesToFile(WindowInfo *window);
 
 const char * DetectEncoding(const char *buf, size_t len, const char *def);

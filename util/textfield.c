@@ -362,7 +362,7 @@ static void get_default_font(TextFieldWidget tf, Display *dp) {
     char resNameBuf[256];
     resName = "defaultRT.fontName";
     if(tf->textfield.renderTable) {
-        ret = snprintf(resNameBuf, 256, "%s.fontName", tf->textfield.renderTable);
+        ret = snprintf(resNameBuf, 255, "%s.fontName", tf->textfield.renderTable);
         if(ret < 256) {
             resName = resNameBuf;
         }
@@ -374,7 +374,7 @@ static void get_default_font(TextFieldWidget tf, Display *dp) {
     }
     resName = "defaultRT.fontSize";
     if(tf->textfield.renderTable) {
-        ret = snprintf(resNameBuf, 256, "%s.fontSize", tf->textfield.renderTable);
+        ret = snprintf(resNameBuf, 255, "%s.fontSize", tf->textfield.renderTable);
         if(ret < 256) {
             resName = resNameBuf;
         }
@@ -388,7 +388,7 @@ static void get_default_font(TextFieldWidget tf, Display *dp) {
     char buf[256];
     char *fontname = TF_DEFAULT_FONT_NAME;
     if(rtFontName && rtFontSize) {
-        ret = snprintf(buf, 256, "%s:size=%s", rtFontName, rtFontSize);
+        ret = snprintf(buf, 255, "%s:size=%s", rtFontName, rtFontSize);
         if(ret < 256) {
             fontname = buf;
         }
@@ -1619,7 +1619,7 @@ void XNETextFieldSetSelection(Widget w, XmTextPosition first, XmTextPosition las
 
 void XNETextFieldSetInt(Widget widget, int value) {
     char buf[32];
-    snprintf(buf, 32, "%d", value);
+    snprintf(buf, 31, "%d", value);
     XNETextSetString(widget, buf);
 }
 

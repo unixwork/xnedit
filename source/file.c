@@ -301,22 +301,22 @@ WindowInfo *EditNewFile(WindowInfo *inWindow, char *geometry, int iconic,
     /*... test for creatability? */
     
     /* Find a (relatively) unique name for the new file */
-    UniqueUntitledName(name);
+    UniqueUntitledName(name, MAXPATHLEN);
 
     /* create new window/document */
     if (inWindow)
-    window = CreateDocument(inWindow, name);
+	window = CreateDocument(inWindow, name, NULL);
     else 
-    window = CreateWindow(name, geometry, iconic);
+	window = CreateWindow(name, geometry, iconic, NULL);
 
     path = window->path;
-    strcpy(window->filename, name);
-    strcpy(path, (defaultPath && *defaultPath) ? defaultPath : GetCurrentDir());
-    pathlen = strlen(window->path);
+    strncpy(window->filename, name, MAXPATHLEN-1);
+    strncpy(path, (defaultPath && *defaultPath) ? defaultPath : GetCurrentDir(), MAXPATHLEN-1);
+    pathlen = strlen(path);
     
     /* do we have a "/" at the end? if not, add one */
     if (0 < pathlen && path[pathlen - 1] != '/' && pathlen < MAXPATHLEN - 1) {
-        strcpy(&path[pathlen], "/");
+        strncpy(&path[pathlen], "/", MAXPATHLEN-pathlen-1);
     }
     
     SetWindowModified(window, FALSE);
@@ -355,36 +355,36 @@ static void ApplyEditorConfig(WindowInfo *window, EditorConfig ec) {
     int indent_size_set = 0;
     if(ec.indent_style == EC_TAB) {
         params[0] = numStr;
-        snprintf(numStr, 24, "%d", 1);
+        snprintf(numStr, 23, "%d", 1);
         XtCallActionProc(window->textArea, "set_use_tabs", NULL, params, 1);
     } else if(ec.indent_style == EC_SPACE) {
         int emTabDist = ec.indent_size;
         if(emTabDist == 0) {
             XtVaGetValues(window->textArea, textNemulateTabs, &emTabDist, NULL);
             if(emTabDist == 0) {
-                emTabDist = BufGetTabDistance(window->buffer);
+                emTabDist = BufGetTabDistance(window->editorInfo->buffer);
             }
         }
 
         params[0] = numStr;
-        snprintf(numStr, 24, "%d", 0);
+        snprintf(numStr, 23, "%d", 0);
         XtCallActionProc(window->textArea, "set_use_tabs", NULL, params, 1);
 
         params[0] = numStr;
-        snprintf(numStr, 24, "%d", emTabDist);
+        snprintf(numStr, 23, "%d", emTabDist);
         XtCallActionProc(window->textArea, "set_em_tab_dist", NULL, params, 1);
         indent_size_set = 1;
     }
 
     if(ec.tab_width > 0) {
         params[0] = numStr;
-        snprintf(numStr, 24, "%d", ec.tab_width);
+        snprintf(numStr, 23, "%d", ec.tab_width);
         XtCallActionProc(window->textArea, "set_tab_dist", NULL, params, 1);
     }
     
     if(ec.indent_size > 0 && !indent_size_set) {
         params[0] = numStr;
-        snprintf(numStr, 24, "%d", ec.indent_size);
+        snprintf(numStr, 23, "%d", ec.indent_size);
         XtCallActionProc(window->textArea, "set_em_tab_dist", NULL, params, 1);
     }
 
@@ -449,22 +449,22 @@ WindowInfo *EditExistingFile(WindowInfo *inWindow, const char *name,
        in use (not Untitled or Untitled and modified), or is currently
        busy running a macro; create the window */
     if (inWindow == NULL) {
-    window = CreateWindow(name, geometry, iconic);
+	window = CreateWindow(name, geometry, iconic, NULL);
     }
     else if (inWindow->filenameSet || inWindow->fileChanged ||
         inWindow->macroCmdData != NULL) {
     if (tabbed) {
-        window = CreateDocument(inWindow, name);
+	    window = CreateDocument(inWindow, name, NULL);
         }
     else {
-        window = CreateWindow(name, geometry, iconic);
+	    window = CreateWindow(name, geometry, iconic, NULL);
     }
     }
     else {
         /* open file in untitled document */
         window = inWindow;
-        strcpy(window->path, path);
-        strcpy(window->filename, name); 
+    	strncpy(window->path, path, MAXPATHLEN-1);
+    	strncpy(window->filename, name, MAXPATHLEN-1); 
         if(encoding) {
             SetEncoding(window, encoding);
         } else {
@@ -502,7 +502,7 @@ WindowInfo *EditExistingFile(WindowInfo *inWindow, const char *name,
     forceShowLineNumbers(window);
     
     /* Decide what language mode to use, trigger language specific actions */
-    if(window->buffer->length < DISABLE_LANG_THRESHOLD) {
+    if(window->editorInfo->buffer->length < DISABLE_LANG_THRESHOLD) {
         if (languageMode == NULL) {
             DetermineLanguageMode(window, True);
         } else {
@@ -532,8 +532,8 @@ WindowInfo *EditExistingFile(WindowInfo *inWindow, const char *name,
     UpdateStatsLine(window);
     
     /* Add the name to the convenience menu of previously opened files */
-    strcpy(fullname, path);
-    strcat(fullname, name);
+    strncpy(fullname, path, MAXPATHLEN-1);
+    strncat(fullname, name, MAXPATHLEN-1-strlen(fullname));
     if(GetPrefAlwaysCheckRelTagsSpecs())
           AddRelTagsFile(GetPrefTagFile(), path, TAG);
     AddToPrevOpenMenu(fullname);
@@ -541,6 +541,8 @@ WindowInfo *EditExistingFile(WindowInfo *inWindow, const char *name,
     if(ec.found) {
         ApplyEditorConfig(window, ec);
     }
+    window->filenameSet = TRUE;
+
     
     free(ec.charset);
     
@@ -574,8 +576,8 @@ void RevertToSaved(WindowInfo *window, char *newEncoding)
     }
 
     /* re-read the file, update the window title if new file is different */
-    strcpy(name, window->filename);
-    strcpy(path, window->path);
+    strncpy(name, window->filename, MAXPATHLEN-1);
+    strncpy(path, window->path, MAXPATHLEN-1);
     
     if(newEncoding) {
         encoding = newEncoding;
@@ -699,7 +701,7 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
         window->filenameSet = FALSE; /* Temp. prevent check for changes. */
         DialogF(DF_ERR, window->shell, 1, "Error opening File",
                 "Path too long", "OK");
-        window->filenameSet = TRUE;
+        window->filenameSet = FALSE;
         return False;
     } 
     
@@ -777,7 +779,7 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
             char *format = "File cannot be converted from %s to UTF8";
             size_t msglen = strlen(format) + strlen(encoding) + 4;
             char *msgbuf = NEditMalloc(msglen);
-            snprintf(msgbuf, msglen, format, encoding);
+            snprintf(msgbuf, msglen-1, format, encoding);
             DialogF(DF_ERR, window->shell, 1, "Error while opening File",
                     msgbuf, "OK");
             NEditFree(msgbuf);
@@ -809,7 +811,7 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
         }
         
         char msgbuf[256];
-        snprintf(msgbuf, 256, "%d non-convertible characters skipped%s", content.skipped, lockmsg);
+        snprintf(msgbuf, 255, "%d non-convertible characters skipped%s", content.skipped, lockmsg);
         
         show_infobar = TRUE;
         SetEncodingInfoBarLabel(window, msgbuf);
@@ -843,16 +845,16 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
     }
     
     /* Display the file contents in the text widget */
-    window->ignoreModify = True;
-    BufSetAll(window->buffer, content.content);
-    window->ignoreModify = False;
+    window->editorInfo->ignoreModify = True;
+    BufSetAll(window->editorInfo->buffer, content.content);
+    window->editorInfo->ignoreModify = False;
     
     /* Check that the length that the buffer thinks it has is the same
        as what we gave it.  If not, there were probably nuls in the file.
        Substitute them with another character.  If that is impossible, warn
        the user, make the file read-only, and force a substitution */
-    if (window->buffer->length != content.length) {
-        if (!BufSubstituteNullChars(content.content, content.length, window->buffer)) {
+    if (window->editorInfo->buffer->length != content.length) {
+        if (!BufSubstituteNullChars(content.content, content.length, window->editorInfo->buffer)) {
             resp = DialogF(DF_ERR, window->shell, 2, "Error while opening File",
                     "Too much binary data in file.  You may view\n"
                     "it, but not modify or re-save its contents.", "View",
@@ -867,11 +869,11 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
                     *c = (char) 0xfe;
                 }
             }
-            window->buffer->nullSubsChar = (char) 0xfe;
+            window->editorInfo->buffer->nullSubsChar = (char) 0xfe;
         }
-        window->ignoreModify = True;
-        BufSetAll(window->buffer, content.content);
-        window->ignoreModify = False;
+        window->editorInfo->ignoreModify = True;
+        BufSetAll(window->editorInfo->buffer, content.content);
+        window->editorInfo->ignoreModify = False;
     }
 
     /* Release the memory that holds fileString */
@@ -883,11 +885,11 @@ static int doOpen(WindowInfo *window, const char *name, const char *path,
         SET_ENCODING_LOCKED(window->lockReasons, lock_enc_error);
     }
     if (IS_PERM_LOCKED(window->lockReasons)) {
-    window->fileChanged = FALSE;
+	window->fileChanged = FALSE;
     UpdateWindowTitle(window);
     } else {
     SetWindowModified(window, FALSE);
-    if (IS_ANY_LOCKED(window->lockReasons)) {
+	if (IS_ANY_LOCKED(window->lockReasons)) {
         UpdateWindowTitle(window);
         }
     }
@@ -1285,7 +1287,7 @@ int IncludeFile(WindowInfo *window, const char *name, const char *encoding, cons
             char *format = "File cannot be converted from %s to UTF8";
             size_t msglen = strlen(format) + strlen(encoding) + 4;
             char *msgbuf = NEditMalloc(msglen);
-            snprintf(msgbuf, msglen, format, encoding);
+            snprintf(msgbuf, msglen-1, format, encoding);
             DialogF(DF_ERR, window->shell, 1, "Error while opening File",
                     msgbuf, "OK");
             NEditFree(msgbuf);
@@ -1311,17 +1313,17 @@ int IncludeFile(WindowInfo *window, const char *name, const char *encoding, cons
      
     if(!err) {
         /* If the file contained ascii nulls, re-map them */
-        if (!BufSubstituteNullChars(content.content, content.length, window->buffer))
+        if (!BufSubstituteNullChars(content.content, content.length, window->editorInfo->buffer))
         {
             DialogF(DF_ERR, window->shell, 1, "Error opening File",
                     "Too much binary data in file", "OK");
         } else {
             /* insert the contents of the file in the selection or at the insert
                 position in the window if no selection exists */
-            if (window->buffer->primary.selected) {
-                BufReplaceSelected(window->buffer, content.content);
+            if (window->editorInfo->buffer->primary.selected) {
+                BufReplaceSelected(window->editorInfo->buffer, content.content);
             } else {
-                BufInsert(window->buffer, TextGetCursorPos(window->lastFocus), content.content);
+                BufInsert(window->editorInfo->buffer, TextGetCursorPos(window->lastFocus), content.content);
             }  
         }
     }
@@ -1338,7 +1340,7 @@ int IncludeFile(WindowInfo *window, const char *name, const char *encoding, cons
 int CloseAllFilesAndWindows(void)
 {
     while (WindowList->next != NULL || 
-            WindowList->filenameSet || WindowList->fileChanged) {
+    		WindowList->filenameSet || WindowList->fileChanged) {
         /*
          * When we're exiting through a macro, the document running the 
          * macro does not disappear from the list, so we could get stuck
@@ -1374,7 +1376,10 @@ int CloseFileAndWindow(WindowInfo *window, int preResponse)
     /* If the window is a normal & unmodified file or an empty new file, 
        or if the user wants to ignore external modifications then
        just close it.  Otherwise ask for confirmation first. */
-    if (!window->fileChanged && 
+    if (window->editorInfo->master->nextSlave) {
+    	CloseWindow(window);
+    }
+    else if (!window->fileChanged && 
             /* Normal File */
             ((!window->fileMissing && window->lastModTime > 0) || 
             /* New File*/
@@ -1486,7 +1491,7 @@ int SaveWindowAs(WindowInfo *window, FileSelection *file)
     if (response != GFN_OK)
             return FALSE;
         window->bom = newFile.writebom;
-    window->fileFormat = newFile.format;
+	window->fileFormat = newFile.format;
         SetFilter(window, newFile.filter);
         size_t pathlen = strlen(newFile.path);
         if(pathlen >= MAXPATHLEN) {
@@ -1509,7 +1514,7 @@ int SaveWindowAs(WindowInfo *window, FileSelection *file)
         file = &newFile;        
     } else
     {
-        strcpy(fullname, file->path);
+        strncpy(fullname, file->path, MAXPATHLEN-1);
         if(!strcmp(file->encoding, "UTF-8")) {
             window->encoding[0] = '\0';
         } else {
@@ -1535,7 +1540,7 @@ int SaveWindowAs(WindowInfo *window, FileSelection *file)
 
     /* If the requested file is this file, just save it and return */
     if (!strcmp(window->filename, filename) &&
-            !strcmp(window->path, pathname)) {
+    	    !strcmp(window->path, pathname)) {
     if (writeBckVersion(window))
             return FALSE;
     return doSave(window, file->setxattr);
@@ -1570,8 +1575,8 @@ int SaveWindowAs(WindowInfo *window, FileSelection *file)
 
     /* Change the name of the file and save it under the new name */
     RemoveBackupFile(window);
-    strcpy(window->filename, filename);
-    strcpy(window->path, pathname);
+    strncpy(window->filename, filename, MAXPATHLEN-1);
+    strncpy(window->path, pathname, MAXPATHLEN-1);
     window->fileMode = 0;
     window->fileUid = 0;
     window->fileGid = 0;
@@ -1649,8 +1654,8 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
     }
 
     /* Get the full name of the file */
-    strcpy(fullname, window->path);
-    strcat(fullname, window->filename);
+    strncpy(fullname, window->path, MAXPATHLEN-1);
+    strncat(fullname, window->filename, MAXPATHLEN-1-strlen(fullname));
 
     /*  Check for root and warn him if he wants to write to a file with
         none of the write bits set.  */
@@ -1676,13 +1681,13 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
              changes. If the file is created for the first time, it has
              zero size on disk, and the check would falsely conclude that the
              file has changed on disk, and would pop up a warning dialog */
-    if (BufGetCharacter(window->buffer, window->buffer->length - 1) != '\n'
-            && window->buffer->length != 0
+    if (BufGetCharacter(window->editorInfo->buffer, window->editorInfo->buffer->length - 1) != '\n'
+            && window->editorInfo->buffer->length != 0
             && GetPrefAppendLF())
     {
         Boolean filenameSet = window->filenameSet;
         window->filenameSet = False; /* Temp. prevent check for changes. */
-        BufInsert(window->buffer, window->buffer->length, "\n");
+        BufInsert(window->editorInfo->buffer, window->editorInfo->buffer->length, "\n");
         window->filenameSet = filenameSet;
     }
     
@@ -1703,11 +1708,11 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
     }
     
     /* get the text buffer contents and its length */
-    fileString = BufGetAll(window->buffer);
-    fileLen = window->buffer->length;
+    fileString = BufGetAll(window->editorInfo->buffer);
+    fileLen = window->editorInfo->buffer->length;
     
     /* If null characters are substituted for, put them back */
-    BufUnsubstituteNullChars(fileString, window->buffer);
+    BufUnsubstituteNullChars(fileString, window->editorInfo->buffer);
     
     /* If the file is to be saved in DOS or Macintosh format, reconvert */
     if (window->fileFormat == DOS_FILE_FORMAT)
@@ -1825,7 +1830,7 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
                 skipped, nonreversible, unerr);
         */
         char msgbuf[256];
-        snprintf(msgbuf, 256, "%d non-convertible characters skipped", skipped);
+        snprintf(msgbuf, 255, "%d non-convertible characters skipped", skipped);
         show_infobar = TRUE;
         SetEncodingInfoBarLabel(window, msgbuf);
         SetEncErrors(window, encErrors, numEncErrors, True);
@@ -1905,14 +1910,14 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
     
     /* update the modification time */
     if (stat(fullname, &statbuf) == 0) {
-    window->lastModTime = statbuf.st_mtime;
+        window->lastModTime = statbuf.st_mtime;
         window->fileMissing = FALSE;
         window->device = statbuf.st_dev;
         window->inode = statbuf.st_ino;
     } else {
         /* This needs to produce an error message -- the file can't be 
             accessed! */
-    window->lastModTime = 0;
+        window->lastModTime = 0;
         window->fileMissing = TRUE;
         window->device = 0;
         window->inode = 0;
@@ -1959,11 +1964,11 @@ int WriteBackupFile(WindowInfo *window)
     }
 
     /* get the text buffer contents and its length */
-    fileString = BufGetAll(window->buffer);
-    fileLen = window->buffer->length;
+    fileString = BufGetAll(window->editorInfo->buffer);
+    fileLen = window->editorInfo->buffer->length;
     
     /* If null characters are substituted for, put them back */
-    BufUnsubstituteNullChars(fileString, window->buffer);
+    BufUnsubstituteNullChars(fileString, window->editorInfo->buffer);
     
     /* add a terminating newline if the file doesn't already have one */
     if (fileLen != 0 && fileString[fileLen-1] != '\n')
@@ -2023,8 +2028,8 @@ static void backupFileName(WindowInfo *window, char *name, size_t len)
         sprintf(name, "%s~%s", window->path, window->filename);
     } else
     {
-        strcpy(bckname, "~");
-        strncat(bckname, window->filename, MAXPATHLEN - 1);
+        strncpy(bckname, "~", MAXPATHLEN-1);
+        strncat(bckname, window->filename, MAXPATHLEN - 2);
         PrependHome(bckname, name, len);
     }
 }
@@ -2048,14 +2053,14 @@ static int writeBckVersion(WindowInfo *window)
     }
     
     /* Get the full name of the file */
-    strcpy(fullname, window->path);
-    strcat(fullname, window->filename);
+    strncpy(fullname, window->path, MAXPATHLEN-1);
+    strncat(fullname, window->filename, MAXPATHLEN-1-strlen(fullname));
     
     /* Generate name for old version */
     if ((strlen(fullname) + 5) > (size_t) MAXPATHLEN) {
         return bckError(window, "file name too long", window->filename);
     }
-    if(snprintf(bckname, MAXPATHLEN, "%s.bck", fullname) >= MAXPATHLEN) {
+    if(snprintf(bckname, MAXPATHLEN-1, "%s.bck", fullname) >= MAXPATHLEN) {
         return FALSE;
     }
 
@@ -2154,7 +2159,7 @@ static int bckError(WindowInfo *window, const char *errString, const char *file)
     if (resp == 1)
         return TRUE;
     if (resp == 2) {
-        window->saveOldVersion = FALSE;
+    	window->saveOldVersion = FALSE;
         SetToggleButtonState(window, window->saveLastItem, FALSE, FALSE);
     }
     return FALSE;
@@ -2162,7 +2167,7 @@ static int bckError(WindowInfo *window, const char *errString, const char *file)
 
 void PrintWindow(WindowInfo *window, int selectedOnly)
 {
-    textBuffer *buf = window->buffer;
+    textBuffer *buf = window->editorInfo->buffer;
     selection *sel = &buf->primary;
     char *fileString = NULL;
     int fileLen;
@@ -2203,7 +2208,7 @@ void PrintWindow(WindowInfo *window, int selectedOnly)
 */
 void PrintString(const char *string, int length, Widget parent, const char *jobName)
 {
-    char tmpFileName[L_tmpnam];    /* L_tmpnam defined in stdio.h */
+    char *tmpFileName=strdup("/tmp/xneditXXXXXX");
     FILE *fp;
     int fd;
 
@@ -2271,7 +2276,7 @@ int PromptForExistingFile(WindowInfo *window, char *prompt, FileSelection *file)
        directory */
     savedDefaultDir = GetFileDialogDefaultDirectory();
     if (*window->path != '\0')
-        SetFileDialogDefaultDirectory(window->path);
+    	SetFileDialogDefaultDirectory(window->path);
     retVal = GetExistingFilename(window->shell, prompt, file);
     if (retVal != GFN_OK)
         SetFileDialogDefaultDirectory(savedDefaultDir);
@@ -2299,7 +2304,7 @@ int PromptForNewFile(WindowInfo *window, char *prompt, FileSelection *file,
        directory */
     savedDefaultDir = GetFileDialogDefaultDirectory();
     if (*window->path != '\0')
-        SetFileDialogDefaultDirectory(window->path);
+    	SetFileDialogDefaultDirectory(window->path);
     
     char *prevPath = NULL;
     if(window->path[0] != '\0' && window->filename[0] != '\0' && window->filenameSet) {
@@ -2334,18 +2339,18 @@ int PromptForNewFile(WindowInfo *window, char *prompt, FileSelection *file,
 ** files in this session, i.e. Untitled or Untitled_nn, and write it into
 ** the string "name".
 */
-void UniqueUntitledName(char *name)
+void UniqueUntitledName(char *name, size_t namelen)
 {
     WindowInfo *w;
     int i;
 
    for (i=0; i<INT_MAX; i++) {
         if (i == 0)
-            sprintf(name, "Untitled");
+            snprintf(name, namelen-1, "Untitled");
         else
-            sprintf(name, "Untitled_%d", i);
+            snprintf(name, namelen-1, "Untitled_%d", i);
     for (w=WindowList; w!=NULL; w=w->next)
-             if (!strcmp(w->filename, name))
+     	    if (!strcmp(w->filename, name))
                 break;
         if (w == NULL)
             break;
@@ -2412,8 +2417,8 @@ void CheckForChangesToFile(WindowInfo *window)
     }
 
     /* Get the file mode and modification time */
-    strcpy(fullname, window->path);
-    strcat(fullname, window->filename);
+    strncpy(fullname, window->path, MAXPATHLEN-1);
+    strncat(fullname, window->filename, MAXPATHLEN-1-strlen(fullname));
     if (stat(fullname, &statbuf) != 0) {
         /* Return if we've already warned the user or we can't warn him now */
         if (window->fileMissing || silent) {
@@ -2555,7 +2560,7 @@ void CheckForChangesToFile(WindowInfo *window)
         if (GetPrefWarnRealFileMods() &&
         !cmpWinAgainstFile(window, fullname)) {
         /* Contents hasn't changed. Update the modification time. */
-        window->lastModTime = statbuf.st_mtime;
+	    window->lastModTime = statbuf.st_mtime;
         return;
     }
         XUngrabPointer(XtDisplay(window->shell), timestamp);
@@ -2681,8 +2686,8 @@ static void addWrapNewlines(WindowInfo *window)
 
     /* Modify the buffer to add wrapping */
     fileString = TextGetWrapped(window->textArea, 0,
-            window->buffer->length, &fileLen);
-    BufSetAll(window->buffer, fileString);
+    	    window->editorInfo->buffer->length, &fileLen);
+    BufSetAll(window->editorInfo->buffer, fileString);
     NEditFree(fileString);
 
     /* restore the insert and scroll positions of each pane */
@@ -2717,9 +2722,9 @@ static int cmpWinAgainstFile(WindowInfo *window, const char *fileName)
     struct  stat statbuf;
     int     fileLen, restLen, nRead, bufPos, rv, offset, filePos;
     char    pendingCR = 0;
-    int     fileFormat = window->fileFormat;
+    int	    fileFormat = window->fileFormat;
     char    message[MAXPATHLEN+50];
-    textBuffer *buf = window->buffer;
+    textBuffer *buf = window->editorInfo->buffer;
     FILE   *fp;
 
     fp = fopen(fileName, "r");

@@ -1201,17 +1201,17 @@ static PrefDescripRec PrefDescrip[] = {
     {"insertTabs", "InsertTabs", PREF_BOOLEAN, "True",
         &PrefData.insertTabs, NULL, True},
     {"textFont", "TextFont", PREF_STRING,
-        "Monospace:size=11",
+    	"Monospace:size=11",
         PrefData.fontString, (void *)sizeof(PrefData.fontString), True},
     {"boldHighlightFont", "BoldHighlightFont", PREF_STRING,
-        "Monospace:size=11:weight=bold",
+    	"Monospace:size=11:weight=bold",
         PrefData.boldFontString, (void *)sizeof(PrefData.boldFontString), True},
     {"italicHighlightFont", "ItalicHighlightFont", PREF_STRING,
-        "Monospace:size=11:slant=italic",
+    	"Monospace:size=11:slant=italic",
         PrefData.italicFontString,
         (void *)sizeof(PrefData.italicFontString), True},
     {"boldItalicHighlightFont", "BoldItalicHighlightFont", PREF_STRING,
-        "Monospace:size=11:weight=bold:slant=italic",
+    	"Monospace:size=11:weight=bold:slant=italic",
         PrefData.boldItalicFontString,
         (void *)sizeof(PrefData.boldItalicFontString), True},
     {"helpFont", "HelpFont", PREF_STRING,
@@ -1453,7 +1453,7 @@ static int DoneWithShellSelDialog = False;
 
 static void translatePrefFormats(int convertOld, int fileVer);
 static void setIntPref(int *prefDataField, int newValue);
-static void setStringPref(char *prefDataField, const char *newValue);
+static void setStringPref(char *prefDataField, int pDF_len, const char *newValue);
 static void sizeOKCB(Widget w, XtPointer clientData, XtPointer callData);
 static void sizeCancelCB(Widget w, XtPointer clientData, XtPointer callData);
 static void tabsOKCB(Widget w, XtPointer clientData, XtPointer callData);
@@ -1732,7 +1732,7 @@ static void translatePrefFormats(int convertOld, int fileVer)
     **  shell's name in PrefData here.
     */
     if (0 == strcmp(PrefData.shell, "DEFAULT")) {
-        strncpy(PrefData.shell, getDefaultShell(), MAXPATHLEN);
+        strncpy(PrefData.shell, getDefaultShell(), MAXPATHLEN-1);
         PrefData.shell[MAXPATHLEN] = '\0';
     }
 
@@ -1793,7 +1793,7 @@ void SaveNEditPrefs(Widget parent, int quietly)
     TempStringPrefs.smartIndentCommon = WriteSmartIndentCommonString();
     TempStringPrefs.colorProfiles = WriteColorProfilesString();
     TempStringPrefs.filter = WriteFilterString();
-    strcpy(PrefData.fileVersion, PREF_FILE_VERSION);
+    strncpy(PrefData.fileVersion, PREF_FILE_VERSION, sizeof(PrefData.fileVersion)-1);
 
     if (!SavePreferences(XtDisplay(parent), prefFileName, HeaderText,
             PrefDescrip, XtNumber(PrefDescrip)))
@@ -2054,7 +2054,7 @@ void SetPrefHorizontalScrollModifiers(int modifiers)
     // that was mapped to the modifiers at initialization-time and use it:
     for(int i=0; i<HORIZONTAL_SCROLL_MODIFIER_MAP_COUNT; i++) {
         if ( horizontalScrollModifierMaps[i].bitmap == modifiers ) {
-            setStringPref(PrefData.horizontalScrollModifiersString, horizontalScrollModifierMaps[i].value);
+            setStringPref(PrefData.horizontalScrollModifiersString, sizeof(horizontalScrollModifierMap), horizontalScrollModifierMaps[i].value);
             break;
         }
     }
@@ -2482,7 +2482,7 @@ char *GetPrefColorName(int index)
 
 void SetPrefColorName(int index, const char *name)
 {
-    setStringPref(PrefData.colorNames[index], name);
+    setStringPref(PrefData.colorNames[index], MAX_COLOR_LEN,  name);
 }
 
 /*
@@ -2493,7 +2493,7 @@ void SetPrefColorName(int index, const char *name)
 */
 void SetPrefFont(char *fontName)
 {
-    setStringPref(PrefData.fontString, fontName);
+    setStringPref(PrefData.fontString, MAX_FONT_LEN, fontName);
     FontUnref(PrefData.font);
     PrefData.font = FontFromName(TheDisplay, fontName);
 }
@@ -2501,20 +2501,20 @@ void SetPrefFont(char *fontName)
 void SetPrefBoldFont(char *fontName)
 {
     
-    setStringPref(PrefData.boldFontString, fontName);
+    setStringPref(PrefData.boldFontString, MAX_FONT_LEN, fontName);
     FontUnref(PrefData.boldFont);
     PrefData.boldFont = FontFromName(TheDisplay, fontName);
 }
 
 void SetPrefItalicFont(char *fontName)
 {
-    setStringPref(PrefData.italicFontString, fontName);
+    setStringPref(PrefData.italicFontString, MAX_FONT_LEN, fontName);
     FontUnref(PrefData.italicFont);
     PrefData.italicFont = FontFromName(TheDisplay, fontName);
 }
 void SetPrefBoldItalicFont(char *fontName)
 {
-    setStringPref(PrefData.boldItalicFontString, fontName);
+    setStringPref(PrefData.boldItalicFontString, MAX_FONT_LEN, fontName);
     FontUnref(PrefData.boldItalicFont);
     PrefData.boldItalicFont = FontFromName(TheDisplay, fontName);
 }
@@ -2576,7 +2576,7 @@ char *GetPrefTooltipBgColor(void)
 
 void SetPrefShell(const char *shell)
 {
-    setStringPref(PrefData.shell, shell);
+    setStringPref(PrefData.shell, MAXPATHLEN, shell);
 }
 
 const char* GetPrefShell(void)
@@ -2630,7 +2630,7 @@ void SetPrefTitleFormat(const char* format)
 {
     const WindowInfo* window;
 
-    setStringPref(PrefData.titleFormat, format);
+    setStringPref(PrefData.titleFormat, MAX_TITLE_FORMAT_LEN, format);
 
     /* update all windows */
     for (window=WindowList; window!=NULL; window=window->next) {
@@ -3063,11 +3063,11 @@ static void setIntPref(int *prefDataField, int newValue)
     *prefDataField = newValue;
 }
 
-static void setStringPref(char *prefDataField, const char *newValue)
+static void setStringPref(char *prefDataField, int pDF_len, const char *newValue)
 {
     if (strcmp(prefDataField, newValue))
     PrefsHaveChanged = True;
-    strcpy(prefDataField, newValue);
+    strncpy(prefDataField, newValue, pDF_len-1);
 }
 
 /*
@@ -3272,9 +3272,9 @@ void RowColumnPrefDialog(Widget parent)
     
     // set default values
     char strbuf[20];
-    snprintf(strbuf, 20, "%d", currentCols);
+    snprintf(strbuf, 19, "%d", currentCols);
     XmTextSetString(ColText, strbuf);
-    snprintf(strbuf, 20, "%d", currentRows);
+    snprintf(strbuf, 19, "%d", currentRows);
     XmTextSetString(RowText, strbuf);
 
     /* put up dialog and wait for user to press ok or cancel */
@@ -3402,8 +3402,8 @@ void TabsPrefDialog(Widget parent, WindowInfo *forWindow)
         tabDist = GetPrefTabDist(PLAIN_LANGUAGE_MODE);
     } else {
         XtVaGetValues(forWindow->textArea, textNemulateTabs, &emTabDist, NULL);
-        useTabs = forWindow->buffer->useTabs;
-        tabDist = BufGetTabDistance(forWindow->buffer);
+    	useTabs = forWindow->editorInfo->buffer->useTabs;
+    	tabDist = BufGetTabDistance(forWindow->editorInfo->buffer);
     }
     emulate = emTabDist != 0;
     SetIntText(TabDistText, tabDist);
@@ -3496,18 +3496,18 @@ static void tabsOKCB(Widget w, XtPointer clientData, XtPointer callData)
         char numStr[25];
 
         params[0] = numStr;
-        sprintf(numStr, "%d", tabDist);
+        snprintf(numStr, sizeof(numStr)-1, "%d", tabDist);
         XtCallActionProc(window->textArea, "set_tab_dist", NULL, params, 1);
         params[0] = numStr;
-        sprintf(numStr, "%d", emTabDist);
+        snprintf(numStr, sizeof(numStr)-1, "%d", emTabDist);
         XtCallActionProc(window->textArea, "set_em_tab_dist", NULL, params, 1);
         params[0] = numStr;
-        sprintf(numStr, "%d", useTabs);
+        snprintf(numStr, sizeof(numStr)-1, "%d", useTabs);
         XtCallActionProc(window->textArea, "set_use_tabs", NULL, params, 1);
 /*
         setTabDist(window, tabDist);
         setEmTabDist(window, emTabDist);
-           window->buffer->useTabs = useTabs;
+       	window->editorInfo->buffer->useTabs = useTabs;
 */
     }
     DoneWithTabsDialog = True;
@@ -3655,7 +3655,7 @@ static void wrapOKCB(Widget w, XtPointer clientData, XtPointer callData)
     else {
         char *params[1];
         char marginStr[25];
-        sprintf(marginStr, "%d", margin);
+        snprintf(marginStr, sizeof(marginStr)-1, "%d", margin);
         params[0] = marginStr;
         XtCallActionProc(window->textArea, "set_wrap_margin", NULL, params, 1);
     }
@@ -3727,7 +3727,7 @@ void RightMarginDialog(Widget parent, WindowInfo *forWindow) {
     int n = 0;
     
     char buf[16];
-    snprintf(buf, 16, "%d", forWindow ? forWindow->rightMargin : GetPrefRightMargin());
+    snprintf(buf, 15, "%d", forWindow ? forWindow->rightMargin : GetPrefRightMargin());
     
     XmString s1 = XmStringCreateLocalized("Right Margin (columns)");
     XmString s2 = XmStringCreateSimple(buf);
@@ -4407,8 +4407,8 @@ static void *lmGetDisplayedCB(void *oldItem, int explicitRequest, int *abort,
             oldLen = strchr(oldLM->name, ':') == NULL ? strlen(oldLM->name) :
                     strchr(oldLM->name, ':') - oldLM->name;
             tempName = (char*)NEditMalloc(oldLen + strlen(lm->name) + 2);
-            strncpy(tempName, oldLM->name, oldLen);
-            sprintf(&tempName[oldLen], ":%s", lm->name);
+            strncpy(tempName, oldLM->name, oldLen + strlen(lm->name) + 1);
+            snprintf(&tempName[oldLen], oldLen + strlen(lm->name) + 1 - oldLen, ":%s", lm->name);
             NEditFree(lm->name);
             lm->name = tempName;
     }
@@ -5364,25 +5364,25 @@ static void reapplyLanguageMode(WindowInfo *window, int mode, int forceDefaults)
     /* Decide on desired values for language-specific parameters.  If a
        parameter was set to its default value, set it to the new default,
        otherwise, leave it alone */
-    wrapModeIsDef = window->wrapMode == GetPrefWrap(oldMode);
-    tabDistIsDef = BufGetTabDistance(window->buffer) == GetPrefTabDist(oldMode);
+    wrapModeIsDef = window->editorInfo->wrapMode == GetPrefWrap(oldMode);
+    tabDistIsDef = BufGetTabDistance(window->editorInfo->buffer) == GetPrefTabDist(oldMode);
     XtVaGetValues(window->textArea, textNemulateTabs, &oldEmTabDist, NULL);
     emTabDistIsDef = oldEmTabDist == GetPrefEmTabDist(oldMode);
-    indentStyleIsDef = window->indentStyle == GetPrefAutoIndent(oldMode) ||
+    indentStyleIsDef = window->editorInfo->indentStyle == GetPrefAutoIndent(oldMode) ||
         (GetPrefAutoIndent(oldMode) == SMART_INDENT &&
-         window->indentStyle == AUTO_INDENT &&
+	     window->editorInfo->indentStyle == AUTO_INDENT &&
          !SmartIndentMacrosAvailable(LanguageModeName(oldMode)));
     highlightIsDef = window->highlightSyntax == GetPrefHighlightSyntax()
         || (GetPrefHighlightSyntax() &&
          FindPatternSet(LanguageModeName(oldMode)) == NULL);
     wrapMode = wrapModeIsDef || forceDefaults ?
-            GetPrefWrap(mode) : window->wrapMode;
+    	    GetPrefWrap(mode) : window->editorInfo->wrapMode;
     tabDist = tabDistIsDef || forceDefaults ?
-        GetPrefTabDist(mode) : BufGetTabDistance(window->buffer);
+	    GetPrefTabDist(mode) : BufGetTabDistance(window->editorInfo->buffer);
     emTabDist = emTabDistIsDef || forceDefaults ?
         GetPrefEmTabDist(mode) : oldEmTabDist;
     indentStyle = indentStyleIsDef || forceDefaults ?
-            GetPrefAutoIndent(mode) : window->indentStyle;
+    	    GetPrefAutoIndent(mode) : window->editorInfo->indentStyle;
     highlight = highlightIsDef || forceDefaults ? 
         GetPrefHighlightSyntax() : window->highlightSyntax;
          
@@ -5410,9 +5410,9 @@ static void reapplyLanguageMode(WindowInfo *window, int mode, int forceDefaults)
         StartHighlighting(window, False);
 
     /* Force a change of smart indent macros (SetAutoIndent will re-start) */
-    if (window->indentStyle == SMART_INDENT) {
+    if (window->editorInfo->indentStyle == SMART_INDENT) {
     EndSmartIndent(window);
-    window->indentStyle = AUTO_INDENT;
+	window->editorInfo->indentStyle = AUTO_INDENT;
     }
     
     /* set requested wrap, indent, and tabs */
@@ -5444,7 +5444,7 @@ static int matchLanguageMode(WindowInfo *window)
     /*... look for an explicit mode statement first */
     
     /* Do a regular expression search on for recognition pattern */
-    first200 = BufGetRange(window->buffer, 0, 200);
+    first200 = BufGetRange(window->editorInfo->buffer, 0, 200);
     for (i=0; i<NLanguageModes; i++) {
         if (LanguageModes[i]->recognitionExpr != NULL) {
             if (SearchString(first200, LanguageModes[i]->recognitionExpr,
@@ -5641,12 +5641,12 @@ static char *writeLanguageModesString(void)
                     AutoWrapTypes[LanguageModes[i]->wrapStyle]);
         BufInsert(outBuf, outBuf->length, ":");
         if (LanguageModes[i]->tabDist != DEFAULT_TAB_DIST) {
-            sprintf(numBuf, "%d", LanguageModes[i]->tabDist);
+            snprintf(numBuf, sizeof(numBuf)-1, "%d", LanguageModes[i]->tabDist);
             BufInsert(outBuf, outBuf->length, numBuf);
         }
         BufInsert(outBuf, outBuf->length, ":");
         if (LanguageModes[i]->emTabDist != DEFAULT_EM_TAB_DIST) {
-            sprintf(numBuf, "%d", LanguageModes[i]->emTabDist);
+            snprintf(numBuf, sizeof(numBuf)-1, "%d", LanguageModes[i]->emTabDist);
             BufInsert(outBuf, outBuf->length, numBuf);
         }
         BufInsert(outBuf, outBuf->length, ":");
@@ -5682,7 +5682,7 @@ static char *createExtString(char **extensions, int nExtensions)
         length += strlen(extensions[e]) + 1;
     outStr = outPtr = (char*)NEditMalloc(length);
     for (e=0; e<nExtensions; e++) {
-        strcpy(outPtr, extensions[e]);
+        strncpy(outPtr, extensions[e], length-1);
         outPtr += strlen(extensions[e]);
         *outPtr++ = ' ';
     }
@@ -5709,7 +5709,7 @@ static char **readExtensionList(char **inPtr, int *nExtensions)
         (*inPtr)++;
         len = *inPtr - strStart;
         extensionList[i] = (char*)NEditMalloc(len + 1);
-        strncpy(extensionList[i], strStart, len);
+        strncpy(extensionList[i], strStart, len-1);
         extensionList[i][len] = '\0';
     }
     *nExtensions = i;
@@ -6274,7 +6274,7 @@ int ParseError(Widget toDialog, const char *stringStart, const char *stoppedAt,
     }
     len = stoppedAt - c + (*stoppedAt == '\0' ? 0 : 1);
     errorLine = (char*)NEditMalloc(len+4);
-    strncpy(errorLine, c, len);
+    strncpy(errorLine, c, len-1);
     errorLine[len++] = '<';
     errorLine[len++] = '=';
     errorLine[len++] = '=';
@@ -6472,7 +6472,7 @@ static void migrateColor(XrmDatabase prefDB, XrmDatabase appDB,
     /* An X resource is set.  If it's non-default, update the prefs. */
     if ( strcmp(valueString, default_val) ) {
         strncpy(PrefData.colorNames[color_index], valueString, 
-                MAX_COLOR_LEN);
+                MAX_COLOR_LEN-1);
     }
 }
 
@@ -6487,50 +6487,50 @@ static void migrateColorResources(XrmDatabase prefDB, XrmDatabase appDB)
     char classbuf[512];
     char namebuf[512];
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.Foreground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.foreground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.Foreground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.foreground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, TEXT_FG_COLOR, 
             NEDIT_DEFAULT_FG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.Background");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.background");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.Background");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.background");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, TEXT_BG_COLOR, 
             NEDIT_DEFAULT_TEXT_BG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.SelectForeground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.selectForeground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.SelectForeground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.selectForeground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, SELECT_FG_COLOR, 
             NEDIT_DEFAULT_SEL_FG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.SelectBackground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.selectBackground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.SelectBackground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.selectBackground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, SELECT_BG_COLOR, 
             NEDIT_DEFAULT_SEL_BG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.HighlightForeground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.highlightForeground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.HighlightForeground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.highlightForeground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, HILITE_FG_COLOR, 
             NEDIT_DEFAULT_HI_FG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.HighlightBackground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.highlightBackground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.HighlightBackground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.highlightBackground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, HILITE_BG_COLOR, 
             NEDIT_DEFAULT_HI_BG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.LineNumForeground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.lineNumForeground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.LineNumForeground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.lineNumForeground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, LINENO_FG_COLOR, 
             NEDIT_DEFAULT_LINENO_FG);
     
-    snprintf(classbuf, 512, "%s%s", APP_CLASS, ".Text.CursorForeground");
-    snprintf(namebuf, 512, "%s%s", APP_NAME, ".text.cursorForeground");
+    snprintf(classbuf, 511, "%s%s", APP_CLASS, ".Text.CursorForeground");
+    snprintf(namebuf, 511, "%s%s", APP_NAME, ".text.cursorForeground");
     migrateColor(prefDB, appDB, classbuf,
             namebuf, CURSOR_FG_COLOR, 
             NEDIT_DEFAULT_CURSOR_FG);
@@ -6552,15 +6552,15 @@ static void spliceString(char **intoString, const char *insertString, const char
     if (atExpr != NULL && SearchString(*intoString, atExpr,
         SEARCH_FORWARD, SEARCH_REGEX, False, 0, &beginPos, &endPos,
         NULL, NULL, NULL)) {
-    strncpy(newString, *intoString, beginPos);
-        strncpy(&newString[beginPos], insertString, insertLen);
+    strncpy(newString, *intoString, beginPos-1);
+        strncpy(&newString[beginPos], insertString, insertLen-1);
     newString[beginPos+insertLen] = '\n';
     strncpy(&newString[beginPos+insertLen+1],
-        &((*intoString)[beginPos]), intoLen - beginPos);
+        &((*intoString)[beginPos]), intoLen - beginPos-1);
     } else {
-    strncpy(newString, *intoString, intoLen);
+    strncpy(newString, *intoString, intoLen-1);
     newString[intoLen] = '\n';
-    strncpy(&newString[intoLen+1], insertString, insertLen);
+    strncpy(&newString[intoLen+1], insertString, insertLen-1);
     }
     newString[intoLen + insertLen + 1] = '\0';
     NEditFree(*intoString);
@@ -6608,9 +6608,9 @@ static int stringReplace(char **inString, const char *expr,
     newLen = inLen + replaceLen - (endPos-beginPos);
     newString = (char*)NEditMalloc(newLen + 1);
     strncpy(newString, *inString, beginPos);
-    strncpy(&newString[beginPos], replaceWith, replaceLen);
+    strncpy(&newString[beginPos], replaceWith, replaceLen-1);
     strncpy(&newString[beginPos+replaceLen],
-        &((*inString)[endPos]), inLen - endPos);
+        &((*inString)[endPos]), inLen - endPos-1);
     newString[newLen] = '\0';
     NEditFree(*inString);
     *inString = newString;
@@ -6685,7 +6685,7 @@ static int shortPrefToDefault(Widget parent, const char *settingName, int *setDe
         return True;
     }
     
-    sprintf(msg, "%s\nSave as default for future windows as well?", settingName);
+    snprintf(msg, sizeof(msg)-1, "%s\nSave as default for future windows as well?", settingName);
     switch (DialogF (DF_QUES, parent, 3, "Save Default", msg, "Yes", "No",
             "Cancel"))
     {
@@ -7037,9 +7037,9 @@ static void selectColorCB(Widget w, XtPointer clientData, XtPointer callData)
         g /= 257;
         b /= 257;
         char buf[32];
-        snprintf(buf, 32, "#%02x%02x%02x", r, g, b);
+        snprintf(buf, 31, "#%02x%02x%02x", r, g, b);
         // alternative format
-        //snprintf(buf, 32, "rgb:%02x/%02x/%02x", r, g, b);
+        //snprintf(buf, 31, "rgb:%02x/%02x/%02x", r, g, b);
         XmTextSetString(textfield, buf);
     }
 
@@ -7059,8 +7059,8 @@ static Widget addColorGroup( Widget parent, const char *name, char mnemonic,
        
     /* The label widget */
     longerName = (char*)NEditMalloc(nameLen+7);
-    strcpy(longerName, name);
-    strcat(longerName, "Lbl");
+    strncpy(longerName, name, nameLen+6);
+    strncat(longerName, "Lbl", nameLen+3);
     lblW = XtVaCreateManagedWidget(longerName,
           xmLabelGadgetClass, parent,
           XmNlabelString, s1=XmStringCreateSimple( label ),
@@ -7073,7 +7073,7 @@ static Widget addColorGroup( Widget parent, const char *name, char mnemonic,
     XmStringFree(s1);
     
     /* The error label widget */
-    strcpy(&(longerName[nameLen]), "ErrLbl");
+    strncpy(&(longerName[nameLen]), "ErrLbl", nameLen+1);
     *errW = XtVaCreateManagedWidget(longerName,
           xmLabelWidgetClass, parent,
           XmNlabelString, s1=XmStringCreateSimple("(Invalid!)"),
@@ -8678,7 +8678,7 @@ static void saveColorProfileSettings(colorDialog *cd)
                + strlen(ansiBrightBlue) + strlen(ansiBrightMagenta) + strlen(ansiBrightCyan) + strlen(ansiBrightWhite)
                + 16;
     char *ansiColorList = NEditMalloc(len);
-    snprintf(ansiColorList, len, "%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s",
+    snprintf(ansiColorList, len-1, "%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s;%s",
             ansiBlack, ansiRed, ansiGreen, ansiYellow,
             ansiBlue, ansiMagenta, ansiCyan, ansiWhite,
             ansiBrightBlack, ansiBrightRed, ansiBrightGreen, ansiBrightYellow,
@@ -9149,7 +9149,7 @@ static const char* getDefaultShell(void)
         but could still be kept lean.  The obvious alternative of a central
         facility within NEdit to access passwdEntry would increase coupling
         and would have to cover a lot of assumptions.  */
-    strncpy(shellBuffer, passwdEntry->pw_shell, MAXPATHLEN);
+    strncpy(shellBuffer, passwdEntry->pw_shell, MAXPATHLEN-1);
     shellBuffer[MAXPATHLEN] = '\0';
 
     return shellBuffer;
@@ -9159,7 +9159,7 @@ static const char* getDefaultShell(void)
 char* ChangeFontSize(const char *name, int newsize)
 {
     char sizestr[32];
-    snprintf(sizestr, 32, "%d", newsize);
+    snprintf(sizestr, 31, "%d", newsize);
     
     char* newFontName = FontNameAddAttribute(
         name,
@@ -9316,7 +9316,7 @@ static void mdApplyCB(Widget w, XtPointer clientData, XtPointer callData) {
         XtVaGetValues(md.icFind, XmNselectedPosition, &icFind, NULL);
         char *sizeStr[] = { "small", "medium", "large" };
         char iconSizeStr[128];
-        snprintf(iconSizeStr, 128, "close=%s,isrcFind=%s,isrcClear=%s", sizeStr[icClose], sizeStr[icFind], sizeStr[icClear]);
+        snprintf(iconSizeStr, 127, "close=%s,isrcFind=%s,isrcClear=%s", sizeStr[icClose], sizeStr[icFind], sizeStr[icClear]);
         SetPrefIconSize(iconSizeStr);
     }
     
@@ -9976,7 +9976,7 @@ void MiscSettingsDialog(WindowInfo *window) {
     XmString edSize[16];
     for(int i=0;i<16;i++) {
         char buf[8];
-        snprintf(buf, 8, "%d", i+1);
+        snprintf(buf, 7, "%d", i+1);
         edSize[i] = XmStringCreateLocalized(buf);
     }
     ac = 0;
@@ -10265,7 +10265,7 @@ void MiscSettingsDialog(WindowInfo *window) {
         horizontalScrollSize[1] = XmStringCreateLocalized(USE_EMULATED_TAB_STEP);
         for(int i=1;i<=20;i++) {
             char buf[8];
-            snprintf(buf, 8, "%d", i);
+            snprintf(buf, 7, "%d", i);
             horizontalScrollSize[i+1] = XmStringCreateLocalized(buf);
         }
         ac = 0;
@@ -10510,7 +10510,7 @@ void MiscSettingsDialog(WindowInfo *window) {
     char buf[16];
     
     int zoom = GetPrefZoomStep();
-    snprintf(buf, 16, "%d", zoom);
+    snprintf(buf, 15, "%d", zoom);
     s1 = XmStringCreateSimple(buf);
     if(zoom >= 16) {
         XmComboBoxAddItem(md.edZoom, s1, 0, True);
