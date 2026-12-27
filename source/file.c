@@ -1914,6 +1914,7 @@ static int doSave(WindowInfo *window, Boolean setEncAttr)
         window->fileMissing = FALSE;
         window->device = statbuf.st_dev;
         window->inode = statbuf.st_ino;
+        window->fileChanged = FALSE;
     } else {
         /* This needs to produce an error message -- the file can't be 
             accessed! */
@@ -2025,7 +2026,7 @@ static void backupFileName(WindowInfo *window, char *name, size_t len)
     char bckname[MAXPATHLEN];
     if (window->filenameSet)
     {
-        sprintf(name, "%s~%s", window->path, window->filename);
+        snprintf(name, MAXPATHLEN-1, "%s~%s", window->path, window->filename);
     } else
     {
         strncpy(bckname, "~", MAXPATHLEN-1);
@@ -2594,8 +2595,8 @@ static int fileWasModifiedExternally(WindowInfo *window)
         return FALSE;
     /* if (window->lastModTime == 0)
     return FALSE; */
-    strcpy(fullname, window->path);
-    strcat(fullname, window->filename);
+    strncpy(fullname, window->path, MAXPATHLEN-1);
+    strncat(fullname, window->filename, MAXPATHLEN-1-strlen(fullname));
     if (stat(fullname, &statbuf) != 0)
         return FALSE;
     if (window->lastModTime == statbuf.st_mtime)
@@ -2752,7 +2753,7 @@ static int cmpWinAgainstFile(WindowInfo *window, const char *fileName)
     
     /* For large files, the comparison can take a while. If it takes too long,
        the user should be given a clue about what is happening. */
-    sprintf(message, "Comparing externally modified %s ...", window->filename);
+    snprintf(message, MAXPATHLEN+49, "Comparing externally modified %s ...", window->filename);
     restLen = min(PREFERRED_CMPBUF_LEN, fileLen);
     bufPos = 0;
     filePos = 0;

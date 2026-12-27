@@ -3768,11 +3768,12 @@ static void listDialogBtnCB(Widget w, XtPointer clientData,
         }
         /* allocate result */
         cp = text = AllocString(length);
+        char *cpStart = cp;
         /* and copy strings, separated by '\n' */
         for (i = 0; i < n_sel; i++) {
             sel_index = seltable[i] - 1;
             len = strlen((char *)text_lines[sel_index]);
-            strcpy(cp, text_lines[sel_index]);
+            strncpy(cp, text_lines[sel_index], length-1 - (cp-cpStart));
             cp += len;
             *cp++ = '\n';
         }

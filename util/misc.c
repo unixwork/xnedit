@@ -422,8 +422,8 @@ Boolean FindBestVisual(Display *display, const char *appName, const char *appCla
     /* Read the visualID and installColormap resources for the application.
        visualID can be specified either as a number (the visual id as
        shown by xdpyinfo), as a visual class name, or as Best or Default. */
-    sprintf(rsrcName,"%s.%s", appName, "visualID");
-    sprintf(rsrcClass, "%s.%s", appClass, "VisualID");
+    snprintf(rsrcName, 255, "%s.%s", appName, "visualID");
+    snprintf(rsrcClass, 255, "%s.%s", appClass, "VisualID");
     if (XrmGetResource(XtDatabase(display), rsrcName, rsrcClass, &type,
 	    &value)) {
 	valueString = value.addr;
@@ -448,8 +448,8 @@ Boolean FindBestVisual(Display *display, const char *appName, const char *appCla
 		fprintf(stderr, "Invalid visualID resource value\n");
 	}
     }
-    sprintf(rsrcName,"%s.%s", appName, "installColormap");
-    sprintf(rsrcClass, "%s.%s", appClass, "InstallColormap");
+    snprintf(rsrcName, 255, "%s.%s", appName, "installColormap");
+    snprintf(rsrcClass, 255, "%s.%s", appClass, "InstallColormap");
     if (XrmGetResource(XtDatabase(display), rsrcName, rsrcClass, &type,
 	    &value)) {
 	if (stripCaseCmp(value.addr, "Yes") || stripCaseCmp(value.addr, "True"))
@@ -1203,7 +1203,7 @@ void SetIntText(Widget text, int value)
 {
     char labelString[20];
     
-    sprintf(labelString, "%d", value);
+    snprintf(labelString, 19, "%d", value);
     XmTextSetString(text, labelString);
 }
 
@@ -1524,27 +1524,28 @@ void CreateGeometryString(char *string, int x, int y,
 {
     char *ptr = string;
     int nChars;
+    char *ptr_start = ptr;
     
     if (bitmask & WidthValue) {
-    	sprintf(ptr, "%d%n", width, &nChars);
+    	snprintf(ptr, MAX_GEOM_STRING_LEN-1, "%d%n", width, &nChars);
 	ptr += nChars;
     }
     if (bitmask & HeightValue) {
-	sprintf(ptr, "x%d%n", height, &nChars);
+	snprintf(ptr, MAX_GEOM_STRING_LEN-1-(ptr-ptr_start), "x%d%n", height, &nChars);
 	ptr += nChars;
     }
     if (bitmask & XValue) {
 	if (bitmask & XNegative)
-    	    sprintf(ptr, "-%d%n", -x, &nChars);
+    	    snprintf(ptr, MAX_GEOM_STRING_LEN-1-(ptr-ptr_start), "-%d%n", -x, &nChars);
 	else
-    	    sprintf(ptr, "+%d%n", x, &nChars);
+    	    snprintf(ptr, MAX_GEOM_STRING_LEN-1-(ptr-ptr_start), "+%d%n", x, &nChars);
 	ptr += nChars;
     }
     if (bitmask & YValue) {
 	if (bitmask & YNegative)
-    	    sprintf(ptr, "-%d%n", -y, &nChars);
+    	    snprintf(ptr, MAX_GEOM_STRING_LEN-1-(ptr-ptr_start), "-%d%n", -y, &nChars);
 	else
-    	    sprintf(ptr, "+%d%n", y, &nChars);
+    	    snprintf(ptr, MAX_GEOM_STRING_LEN-1-(ptr-ptr_start), "+%d%n", y, &nChars);
 	ptr += nChars;
     }
     *ptr = '\0';

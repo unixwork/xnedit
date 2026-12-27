@@ -177,15 +177,15 @@ ExpandTilde(char *pathname)
 	}
     }
 
-    strcpy(temp, passwdEntry->pw_dir);
-    strcat(temp, "/");
+    strncpy(temp, passwdEntry->pw_dir, MAXPATHLEN-1);
+    strncat(temp, "/", MAXPATHLEN-1-strlen(temp));
     len_left= sizeof(temp)-strlen(temp)-1;
     if (len_left < strlen(nameEnd)) {
       /* It won't work out */
        return FALSE;
     }
-    strcat(temp, nameEnd);
-    strcpy(pathname, temp);
+    strncat(temp, nameEnd,MAXPATHLEN-1-strlen(temp));
+    strncpy(pathname, temp, MAXPATHLEN-1);
     return TRUE;
 }
 
@@ -244,15 +244,15 @@ ResolvePath(const char * pathIn, char * pathResolved)
 	resolveBuf[rlResult]=0;
 
         if (resolveBuf[0]!='/') {
-	    strncpy(pathBuf, pathIn, MAXPATHLEN);
+	    strncpy(pathBuf, pathIn, MAXPATHLEN-1);
 	    pathBuf[MAXPATHLEN-1] = '\0';
 	    pathEnd=strrchr(pathBuf, '/');
             if (!pathEnd) {
 	      	return FALSE;
             }
-	    strcpy(pathEnd+1, resolveBuf);
+	    strncpy(pathEnd+1, resolveBuf, MAXPATHLEN-1-(pathEnd+1-pathBuf));
 	} else {
-	    strcpy(pathBuf, resolveBuf);
+	    strncpy(pathBuf, resolveBuf, MAXPATHLEN-1);
 	}
 	NormalizePathname(pathBuf);
 	pathIn=pathBuf;
@@ -301,7 +301,7 @@ int NormalizePathname(char *pathname)
         {
             strcat(pathname, "/");
         }
-	strcat(pathname, oldPathname);
+	strncat(pathname, oldPathname, MAXPATHLEN-1-strlen(pathname));
 	free(oldPathname);
     }
 
@@ -345,7 +345,7 @@ int CompressPathname(char *pathname)
         outPtr++;
     }
     *outPtr=0;
-    strcpy(pathname, buf);
+    strncpy(pathname, buf, MAXPATHLEN-1);
     
     /* compress out . and .. */
     inPtr = pathname;
@@ -388,7 +388,7 @@ int CompressPathname(char *pathname)
        return 1;
     }
     else {
-       strcpy(pathname, buf);
+       strncpy(pathname, buf, MAXPATHLEN-1);
        free(buf);
        return 0;
     }

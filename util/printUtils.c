@@ -487,9 +487,9 @@ static void setQueueLabelText(void)
     char        tmp_buf[MAX_QUEUE_STR+8];
 
     if (DefaultQueue[0] != '\0')
-    	sprintf(tmp_buf, "Queue (%s)", DefaultQueue);
+    	snprintf(tmp_buf, MAX_QUEUE_STR+7, "Queue (%s)", DefaultQueue);
     else
-    	sprintf(tmp_buf, "Queue");
+    	snprintf(tmp_buf, MAX_QUEUE_STR+7, "Queue");
     argcnt = 0;
     XtSetArg(args[argcnt], XmNlabelString, (st0=XmStringCreateLtoR(
 		tmp_buf, XmSTRING_DEFAULT_CHARSET))); argcnt++;
@@ -505,9 +505,9 @@ static void setHostLabelText(void)
     char tmp_buf[MAX_HOST_STR+7];
 
     if (strcmp(DefaultHost, ""))
-    	sprintf(tmp_buf, "Host (%s)", DefaultHost);
+    	snprintf(tmp_buf, MAX_HOST_STR+6, "Host (%s)", DefaultHost);
     else
-    	sprintf(tmp_buf, "Host");
+    	snprintf(tmp_buf, MAX_HOST_STR+6, "Host");
     argcnt = 0;
     XtSetArg(args[argcnt], XmNlabelString, (st0=XmStringCreateLtoR(
 		tmp_buf, XmSTRING_DEFAULT_CHARSET))); argcnt++;
@@ -579,7 +579,7 @@ static void updatePrintCmd(Widget w, caddr_t client_data, caddr_t call_data)
 	    if (sscanf(str, "%d", &nCopies) != 1) {
             	copiesArg[0] = '\0';
             } else {
-            	sprintf(copiesArg, " %s%s", CopiesOption, str);
+            	snprintf(copiesArg, MAX_OPT_STR+MAX_INT_STR-1," %s%s", CopiesOption, str);
             }
 	}
 	NEditFree(str);
@@ -591,7 +591,7 @@ static void updatePrintCmd(Widget w, caddr_t client_data, caddr_t call_data)
 	if (str[0] == '\0')
 	    queueArg[0] = '\0';
 	else 	
-	    sprintf(queueArg, " %s%s", QueueOption, str);	
+	    snprintf(queueArg, MAX_OPT_STR+MAX_QUEUE_STR-1, " %s%s", QueueOption, str);	
 	NEditFree(str);
     }
     if (HostOption[0] == '\0') {
@@ -601,17 +601,17 @@ static void updatePrintCmd(Widget w, caddr_t client_data, caddr_t call_data)
 	if (str[0] == '\0')
 	    hostArg[0] = '\0';
 	else  	
-	    sprintf(hostArg, " %s%s", HostOption, str);
+	    snprintf(hostArg, MAX_OPT_STR+MAX_HOST_STR-1, " %s%s", HostOption, str);
 	NEditFree(str);
     }
     if (NameOption[0] == '\0')
     	jobArg[0] = '\0';
     else {
-        sprintf(jobArg, " %s\"%s\"", NameOption, PrintJobName);
+        snprintf(jobArg, MAX_NAME_STR-1, " %s\"%s\"", NameOption, PrintJobName);
     }
 
     /* Compose the command from the options determined above */
-    sprintf(command, "%s%s%s%s%s", PrintCommand, copiesArg,
+    snprintf(command, MAX_CMD_STR-1, "%s%s%s%s%s", PrintCommand, copiesArg,
     	    queueArg, hostArg, jobArg);
 
     /* display it in the command text area */
@@ -641,7 +641,7 @@ static void printButtonCB(Widget widget, caddr_t client_data, caddr_t call_data)
     str = XmTextGetString(Text4);
 
     /* add the file name and output redirection to the print command */
-    sprintf(command, "cat %s | %s 2>&1", PrintFileName, str);
+    snprintf(command, MAX_CMD_STR-1, "cat %s | %s 2>&1", PrintFileName, str);
     NEditFree(str);
     
     /* Issue the print command using a popen call and recover error messages
@@ -676,21 +676,21 @@ static void printButtonCB(Widget widget, caddr_t client_data, caddr_t call_data)
     /* Print command succeeded, so retain the current print parameters */
     if (CopiesOption[0] != '\0') {
     	str = XmTextGetString(Text1);
-    	strcpy(Copies, str);
+    	strncpy(Copies, str, MAX_INT_STR-1);
     	NEditFree(str);
     }
     if (QueueOption[0] != '\0') {
     	str = XmTextGetString(Text2);
-    	strcpy(Queue, str);
+    	strncpy(Queue, str, MAX_INT_STR-1);
     	NEditFree(str);
     }
     if (HostOption[0] != '\0') {
     	str = XmTextGetString(Text3);
-    	strcpy(Host, str);
+    	strncpy(Host, str, MAX_INT_STR-1);
     	NEditFree(str);
     }
     str = XmTextGetString(Text4);
-    strcpy(CmdText, str);
+    strncpy(CmdText, str, MAX_INT_STR-1);
     NEditFree(str);
 
     
@@ -720,8 +720,8 @@ static int fileInDir(const char *filename, const char *dirpath, unsigned short m
 	while ((DirEntryPtr=readdir(dfile)) != NULL) {
             if (!strcmp(DirEntryPtr->d_name, filename)) {
         	strcpy(fullname,dirpath);
-        	strcat(fullname,"/");
-		strcat(fullname,filename);
+        	strncat(fullname,"/", MAXPATHLEN-1-strlen(fullname));
+		strncat(fullname,filename, MAXPATHLEN-1-strlen(fullname));
         	stat(fullname,&statbuf);
         	closedir(dfile);
         	return statbuf.st_mode & mode_flags;
@@ -755,11 +755,11 @@ static int fileInPath(const char *filename, unsigned short mode_flags)
 	lastchar = strchr(pathstring, SEPARATOR);                             
 	if (lastchar != NULL) { 
             /* if more directories remain in pathstring, copy up to : */
-            strncpy(path, pathstring, lastchar-pathstring);
+            strncpy(path, pathstring, MAXPATHLEN-1);
             path[lastchar-pathstring] = '\0';
 	} else {
 	    /* if it's the last directory, just copy it */
-            strcpy(path, pathstring);                                     
+            strncpy(path, pathstring, MAXPATHLEN-1);                                     
 	}
 	/* search for the file in this path */
 	if(fileInDir(filename, path, mode_flags))
@@ -784,8 +784,8 @@ static int foundTag(const char *tagfilename, const char *tagname, char *result)
     FILE *tfile;
     char tagformat[512],line[512];
 
-    strcpy(tagformat, tagname);
-    strcat(tagformat, " %s");
+    strncpy(tagformat, tagname, 511);
+    strncat(tagformat, " %s", 511-strlen(tagformat));
 
     tfile = fopen(tagfilename,"r");
     if (tfile != NULL) {
@@ -808,7 +808,7 @@ static int foundEnv(const char *EnvVarName, char *result)
 
     dqstr = getenv(EnvVarName);
     if (dqstr != NULL) {
-        strcpy(result,dqstr);
+        strncpy(result,dqstr, MAX_HOST_STR-1);
         return True;
     }
     return False;
@@ -818,21 +818,21 @@ static void getFlprHostDefault(char *defhost)
 {   
     if (!foundEnv("FLPHOST",defhost))
         if(!foundTag("/usr/local/etc/flp.defaults", "host", defhost)) 
-            strcpy(defhost,"");
+            strncpy(defhost,"", MAX_HOST_STR-1);
 }
 
 static void getFlprQueueDefault(char *defqueue)
 {   
     if (!foundEnv("FLPQUE",defqueue))
 	if (!foundTag("/usr/local/etc/flp.defaults", "queue", defqueue))
-            strcpy(defqueue,"");
+            strncpy(defqueue,"", MAX_QUEUE_STR-1);
 }
 
 #ifdef USE_LPR_PRINT_CMD
 static void getLprQueueDefault(char *defqueue)
 {
     if (!foundEnv("PRINTER",defqueue))
-        strcpy(defqueue,"");
+        strncpy(defqueue,"",MAX_QUEUE_STR-1);
 }
 #endif
 

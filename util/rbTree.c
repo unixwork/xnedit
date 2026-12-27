@@ -700,8 +700,8 @@ int main(int argc, char **argv)
         exit(1);
     }
     for (i = 0; i < 100; ++i) {
-        sprintf(tmpkey, "%d", i);
-        sprintf(tmpValue, "<%d>", i * i);
+        snprintf(tmpkey, 19, "%d", i);
+        snprintf(tmpValue, 39, "<%d>", i * i);
         
         newNode = rbTreeInsert(base, (rbTreeNode *)&searchNode,
                             rbTreeCompareNode_TestNode,

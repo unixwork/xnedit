@@ -616,7 +616,7 @@ regexp * CompileRE (const char *exp, char **errorText, int defaultFlags) {
                This is a real issue since the first BRANCH node usually points
                to the end of the compiled regex code. */
 
-            sprintf  (Error_Text, "regexp > %lu bytes", MAX_COMPILED_SIZE);
+            snprintf  (Error_Text, 127, "regexp > %lu bytes", MAX_COMPILED_SIZE);
             REG_FAIL (Error_Text);
          }
 
@@ -704,7 +704,7 @@ static unsigned char * chunk (int paren, int *flag_param,
 
    if (paren == PAREN) {
       if (Total_Paren >= NSUBEXP) {
-         sprintf (Error_Text, "number of ()'s > %d", (int) NSUBEXP);
+         snprintf (Error_Text, 127, "number of ()'s > %d", (int) NSUBEXP);
          REG_FAIL (Error_Text);
       }
 
@@ -996,10 +996,10 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
                digit_present [i]++;
             } else {
                if (i == 0) {
-                  sprintf (Error_Text, "min operand of {%lu%c,???} > 65535",
+                  snprintf (Error_Text, 127, "min operand of {%lu%c,???} > 65535",
                            min_max [0], *Reg_Parse);
                } else {
-                  sprintf (Error_Text, "max operand of {%lu,%lu%c} > 65535",
+                  snprintf (Error_Text, 127, "max operand of {%lu,%lu%c} > 65535",
                            min_max [0], min_max [1], *Reg_Parse);
                }
 
@@ -1027,7 +1027,7 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
          REG_FAIL ("{0,0} is an invalid range");
       } else if (digit_present [1] && (min_max [1] == REG_ZERO)) {
          if (digit_present [0]) {
-            sprintf (Error_Text, "{%lu,0} is an invalid range", min_max [0]);
+            snprintf (Error_Text, 127, "{%lu,0} is an invalid range", min_max [0]);
             REG_FAIL (Error_Text);
          } else {
             REG_FAIL ("{,0} is an invalid range");
@@ -1042,7 +1042,7 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
       } else if (min_max [1] != REG_INFINITY && min_max [0] > min_max [1]) {
          /* Disallow a backward range. */
 
-         sprintf (Error_Text, "{%lu,%lu} is an invalid range",
+         snprintf (Error_Text, 127, "{%lu,%lu} is an invalid range",
                   min_max [0], min_max [1]);
          REG_FAIL (Error_Text);
       }
@@ -1074,7 +1074,7 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
 	 *range_param = range_local;
          return (ret_val);
       } else if (Num_Braces > (int)UCHAR_MAX) {
-         sprintf (Error_Text, "number of {m,n} constructs > %d", UCHAR_MAX);
+         snprintf (Error_Text, 127, "number of {m,n} constructs > %d", UCHAR_MAX);
          REG_FAIL (Error_Text);
       }
    }
@@ -1087,10 +1087,10 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
 
    if (!(flags_local & HAS_WIDTH)) {
       if (brace_present) {
-         sprintf (Error_Text, "{%lu,%lu} operand could be empty",
+         snprintf (Error_Text, 127, "{%lu,%lu} operand could be empty",
                   min_max [0], min_max [1]);
       } else {
-         sprintf (Error_Text, "%c operand could be empty", op_code);
+         snprintf (Error_Text, 127, "%c operand could be empty", op_code);
       }
 
       REG_FAIL (Error_Text);
@@ -1463,9 +1463,9 @@ static unsigned char * piece (int *flag_param, len_range *range_param) {
 
    if (IS_QUANTIFIER (*Reg_Parse)) {
       if (op_code == '{') {
-         sprintf (Error_Text, "nested quantifiers, {m,n}%c", *Reg_Parse);
+         snprintf (Error_Text, 127, "nested quantifiers, {m,n}%c", *Reg_Parse);
       } else {
-         sprintf (Error_Text, "nested quantifiers, %c%c", op_code, *Reg_Parse);
+         snprintf (Error_Text, 127, "nested quantifiers, %c%c", op_code, *Reg_Parse);
       }
 
       REG_FAIL (Error_Text);
@@ -1591,14 +1591,14 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
 	          Reg_Parse++;
                   ret_val = chunk (NEG_BEHIND_OPEN, &flags_local, &range_local);
 	       } else {
-                  sprintf (Error_Text,
+                  snprintf (Error_Text, 127,
                            "invalid look-behind syntax, \"(?<%c...)\"",
                            *Reg_Parse);
 
                   REG_FAIL (Error_Text);
 	       }
             } else {
-               sprintf (Error_Text,
+               snprintf (Error_Text, 127,
                         "invalid grouping syntax, \"(?%c...)\"",
                         *Reg_Parse);
 
@@ -1625,7 +1625,7 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
       case '?':
       case '+':
       case '*':
-         sprintf (Error_Text, "%c follows nothing", *(Reg_Parse - 1));
+         snprintf (Error_Text, 127, "%c follows nothing", *(Reg_Parse - 1));
          REG_FAIL (Error_Text);
 
       case '{':
@@ -1712,14 +1712,13 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
                         } else if (shortcut_escape (*Reg_Parse,
                                                     NULL,
                                                     CHECK_CLASS_ESCAPE)) {
-                           sprintf (Error_Text,
+                           snprintf (Error_Text, 127,
                                     "\\%c is not allowed as range operand",
                                     *Reg_Parse);
 
                            REG_FAIL (Error_Text);
                         } else {
-                           sprintf (
-                              Error_Text,
+                           snprintf (Error_Text, 127,
                               "\\%c is an invalid char class escape sequence",
                               *Reg_Parse);
 
@@ -1775,7 +1774,7 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
                         /* Specifically disallow shortcut escapes as the start
                            of a character class range (see comment above.) */
 
-                        sprintf (Error_Text,
+                        snprintf (Error_Text, 127,
                                  "\\%c not allowed as range operand",
                                  *Reg_Parse);
 
@@ -1787,7 +1786,7 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
                         shortcut_escape (*Reg_Parse, NULL, EMIT_CLASS_BYTES);
                      }
                   } else {
-                     sprintf (Error_Text,
+                     snprintf (Error_Text, 127,
                               "\\%c is an invalid char class escape sequence",
                               *Reg_Parse);
 
@@ -1909,7 +1908,7 @@ static unsigned char * atom (int *flag_param, len_range *range_param) {
                         /* None of the above calls generated an error message
                            so generate our own here. */
 
-                        sprintf (Error_Text,
+                        snprintf (Error_Text, 127,
                                  "\\%c is an invalid escape sequence",
                                  *Reg_Parse);
                      }
@@ -2473,9 +2472,9 @@ static unsigned char numeric_escape (
 
    if (value == 0) {
       if (c == '0') {
-         sprintf (Error_Text, "\\00 is an invalid octal escape");
+         snprintf (Error_Text, 127, "\\00 is an invalid octal escape");
       } else {
-         sprintf (Error_Text, "\\%c0 is an invalid hexadecimal escape", c);
+         snprintf (Error_Text, 127, "\\%c0 is an invalid hexadecimal escape", c);
       }
    } else {
       /* Point to the last character of the number on success. */
@@ -2569,7 +2568,7 @@ static unsigned char * back_ref (
    /* Make sure parentheses for requested back-reference are complete. */
 
    if (!is_cross_regex && !TEST_BIT (Closed_Parens, paren_no)) {
-      sprintf (Error_Text, "\\%d is an illegal back reference", paren_no);
+      snprintf (Error_Text, 127, "\\%d is an illegal back reference", paren_no);
       return NULL;
    }
 

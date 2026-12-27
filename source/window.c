@@ -207,6 +207,9 @@ static unsigned char isrcClear_l_bits[] = {
    0x30, 0x80, 0x03, 0x30, 0x00, 0x03, 0x30, 0x00, 0x02, 0x00, 0x00, 0x00,
    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
+/* see windowTitle.c */
+#define WINDOWTITLE_MAX_LEN 500
+
 extern void _XmDismissTearOff(Widget, XtPointer, XtPointer);
 
 static void hideTooltip(Widget tab);
@@ -2840,6 +2843,12 @@ void SetWindowModified(WindowInfo *window, int modified)
             UpdateWindowTitle(w);
         }
         window->fileChanged = FALSE;
+        struct stat statbuf;
+        if (stat(window->filename,&statbuf) != 0) {
+          window->lastModTime = statbuf.st_mtime;
+        } else {
+          window->lastModTime = 0;
+        }
         UpdateWindowTitle(window);
 
     RefreshTabState(window);
@@ -2882,7 +2891,7 @@ void _updateWindowTitle(const WindowInfo *window)
 
     if (GetCloneIndex(window) > 0) {
        char buf[10];
-       sprintf(buf, "<%d>", GetCloneIndex(window));
+       snprintf(buf, 9, "<%d>", GetCloneIndex(window));
        filename = NEditMalloc(strlen(window->filename) 
                            + strlen(buf) + 2); /* strlen("*")+1 */
        strcpy(filename, window->filename);
@@ -2918,11 +2927,11 @@ void _updateWindowTitle(const WindowInfo *window)
     /* If there's a find or replace dialog up in "Keep Up" mode, with a
        file name in the title, update it too */
     if (window->findDlog && XmToggleButtonGetState(window->findKeepBtn)) {
-        sprintf(title, "Find (in %s)", window->filename);
+        snprintf(title, WINDOWTITLE_MAX_LEN-1, "Find (in %s)", window->filename);
         XtVaSetValues(XtParent(window->findDlog), XmNtitle, title, NULL);
     }
     if (window->replaceDlog && XmToggleButtonGetState(window->replaceKeepBtn)) {
-        sprintf(title, "Replace (in %s)", window->filename);
+        snprintf(title, WINDOWTITLE_MAX_LEN-1, "Replace (in %s)", window->filename);
         XtVaSetValues(XtParent(window->replaceDlog), XmNtitle, title, NULL);
     }
     NEditFree(iconTitle);
@@ -4644,8 +4653,8 @@ void _RefreshTabState(WindowInfo *win)
     s1 = XmStringCreateLtoR(labelString, tag);
 
     if (GetPrefShowPathInWindowsMenu() && win->filenameSet) {
-       strcat(labelString, " - ");
-       strcat(labelString, win->path);
+       strncat(labelString, " - ", sizeof(labelString)-strlen(labelString)-1);
+       strncat(labelString, win->path, sizeof(labelString)-1-strlen(labelString));
     }
     tipString=XmStringCreateSimple(labelString);
     

@@ -156,19 +156,20 @@ enum MotifStability GetMotifStability(void)
 const char *GetMotifStableVersions(void)
 {
     int i;
-    static char msg[sizeof knownGoodLesstif * 80];
+    enum { msgsz = sizeof knownGoodLesstif * 80 };
+    static char msg[msgsz];
     
     for (i = 0; knownGoodLesstif[i] != NULL; i++)
     {
-        strcat(msg, knownGoodLesstif[i]);
-        strcat(msg, "\n");
+        strncat(msg, knownGoodLesstif[i], msgsz-1-strlen(msg));
+        strncat(msg, "\n", msgsz-1-strlen(msg));
     }
 
-    strcat(msg, "OpenMotif 2.1.30\n");
-    strcat(msg, "OpenMotif 2.2.3\n");
-    strcat(msg, "OpenMotif 2.3\n");
-    strcat(msg, "OpenMotif 2.3.4\n");
-    strcat(msg, "Motif 2.3.8\n");
+    strncat(msg, "OpenMotif 2.1.30\n", msgsz-1-strlen(msg));
+    strncat(msg, "OpenMotif 2.2.3\n", msgsz-1-strlen(msg));
+    strncat(msg, "OpenMotif 2.3\n", msgsz-1-strlen(msg));
+    strncat(msg, "OpenMotif 2.3.4\n", msgsz-1-strlen(msg));
+    strncat(msg, "Motif 2.3.8\n", msgsz-1-strlen(msg));
 
     return msg;
 }

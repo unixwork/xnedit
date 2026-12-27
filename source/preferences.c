@@ -9497,19 +9497,19 @@ char* ModifierBitmapToPreference(const int map) {
     
     int cnt = 0; // Number of keys set in bitmap
     
-    if ( map & FLAG_MODIFIER_SHIFT_L )     { if (cnt) { strcat(out, ","); } strcat(out, "Shift_L"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_SHIFT_R )     { if (cnt) { strcat(out, ","); } strcat(out, "Shift_R"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_CONTROL_L )   { if (cnt) { strcat(out, ","); } strcat(out, "Control_L"  ); cnt++; }
-    if ( map & FLAG_MODIFIER_CONTROL_R )   { if (cnt) { strcat(out, ","); } strcat(out, "Control_R"  ); cnt++; }
-    if ( map & FLAG_MODIFIER_META_L )      { if (cnt) { strcat(out, ","); } strcat(out, "Meta_L"     ); cnt++; }
-    if ( map & FLAG_MODIFIER_META_R )      { if (cnt) { strcat(out, ","); } strcat(out, "Meta_R"     ); cnt++; }
-    if ( map & FLAG_MODIFIER_ALT_L )       { if (cnt) { strcat(out, ","); } strcat(out, "Alt_L"      ); cnt++; }
-    if ( map & FLAG_MODIFIER_ALT_R )       { if (cnt) { strcat(out, ","); } strcat(out, "Alt_R"      ); cnt++; }
-    if ( map & FLAG_MODIFIER_SUPER_L )     { if (cnt) { strcat(out, ","); } strcat(out, "Super_L"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_SUPER_R )     { if (cnt) { strcat(out, ","); } strcat(out, "Super_R"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_HYPER_L )     { if (cnt) { strcat(out, ","); } strcat(out, "Hyper_L"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_HYPER_R )     { if (cnt) { strcat(out, ","); } strcat(out, "Hyper_R"    ); cnt++; }
-    if ( map & FLAG_MODIFIER_MODE_SWITCH ) { if (cnt) { strcat(out, ","); } strcat(out, "Mode_switch"); cnt++; }
+    if ( map & FLAG_MODIFIER_SHIFT_L )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Shift_L"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_SHIFT_R )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Shift_R"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_CONTROL_L )   { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Control_L"  , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_CONTROL_R )   { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Control_R"  , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_META_L )      { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Meta_L"     , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_META_R )      { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Meta_R"     , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_ALT_L )       { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Alt_L"      , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_ALT_R )       { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Alt_R"      , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_SUPER_L )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Super_L"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_SUPER_R )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Super_R"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_HYPER_L )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Hyper_L"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_HYPER_R )     { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Hyper_R"    , MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
+    if ( map & FLAG_MODIFIER_MODE_SWITCH ) { if (cnt) { strncat(out, ",", MAX_MODIFIERS_STRING-1-strlen(out)); } strncat(out, "Mode_switch", MAX_MODIFIERS_STRING-1-strlen(out)); cnt++; }
     
     if (cnt == 0) {
         return strdup("None");

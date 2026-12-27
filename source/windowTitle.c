@@ -69,7 +69,7 @@
 #include "../debug.h"
 #endif
 
-
+/* see windows.c */
 #define WINDOWTITLE_MAX_LEN 500
 
 /* Customize window title dialog information */
@@ -708,7 +708,7 @@ static void removeFromFormat(const char* string)
     }
     
     /* Contract the string: move end to start */
-    strcpy(start, end);
+    strncpy(start, end, strlen(format)-1);
     }
     
     /* Remove leading and trailing space */

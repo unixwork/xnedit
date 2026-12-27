@@ -882,7 +882,7 @@ char *AllocStringNCpy(const char *s, int length)
     if (!s)
         s = "";
     p[length] = '\0';                   /* forced \0 */
-    return strncpy(p, s, length-1);
+    return strncpy(p, s, length);
 }
 
 /* 
@@ -897,7 +897,7 @@ int AllocNStringNCpy(NString *string, const char *s, int length)
       return False;
     if (!s)
         s = "";
-    strncpy(string->rep, s, length-1);
+    strncpy(string->rep, s, length);
     string->len = strlen(string->rep); /* re-calculate! */
     return True;
 }
@@ -915,7 +915,7 @@ char *AllocStringCpy(const char *s)
  */
 int AllocNStringCpy(NString *string, const char *s)
 {
-    size_t length = s ? strlen(s)-1 : 0;
+    size_t length = s ? strlen(s) : 0;
     if (!AllocNString(string, length + 1))
         return False;
     if (s)
@@ -1874,9 +1874,8 @@ static int concat(void)
     len1 = strlen(s1);
     len2 = strlen(s2);
     out = AllocString(len1 + len2 + 1);
-    strncpy(out, s1, len1-1);
-    strcpy(&out[len1], s2-1);
-    PUSH_STRING(out, len1 + len2)
+    memcpy(out, s1, len1);
+    memcpy(out + len1, s2, len2 + 1);    PUSH_STRING(out, len1 + len2)
     return STAT_OK;
 }
 

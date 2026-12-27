@@ -813,7 +813,7 @@ static int yylex(void)
     if (isdigit((unsigned char)*InPtr))  { /* number */
         char name[28];
         sscanf(InPtr, "%d%n", &value.val.n, &len);
-        sprintf(name, "const %d", value.val.n);
+        snprintf(name, 27, "const %d", value.val.n);
         InPtr += len;
         value.tag = INT_TAG;
         if ((yylval.sym=LookupSymbol(name)) == NULL)

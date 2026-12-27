@@ -64,13 +64,13 @@ static void insertCol(textBuffer *buf, int column, int startPos, const char *ins
 static void overlayRect(textBuffer *buf, int startPos, int rectStart,
         int rectEnd, const char *insText, int *nDeleted, int *nInserted, int *endPos);
 static void insertColInLine(const char *line, const char *insLine, int column, int insWidth,
-    int tabDist, int useTabs, char nullSubsChar, char *outStr, int *outLen,
+    int tabDist, int useTabs, char nullSubsChar, char *outStr, int outStrLen, int *outLen,
     int *endOffset);
 static void deleteRectFromLine(const char *line, int rectStart, int rectEnd,
-    int tabDist, int useTabs, char nullSubsChar, char *outStr, int *outLen,
+    int tabDist, int useTabs, char nullSubsChar, char *outStr, int outStrLen, int *outLen,
     int *endOffset);
 static void overlayRectInLine(const char *line, const char *insLine, int rectStart,
-        int rectEnd, int tabDist, int useTabs, char nullSubsChar, char *outStr,
+        int rectEnd, int tabDist, int useTabs, char nullSubsChar, char *outStr, int outStrLen,
         int *outLen, int *endOffset);
 static void callPreDeleteCBs(textBuffer *buf, int pos, int nDeleted);
 static void callModifyCBs(textBuffer *buf, int pos, int nDeleted,
@@ -1452,20 +1452,20 @@ int BufExpandCharacter(const char *cp, int clen, int indent, char *outStr,
     /* Convert ASCII (and EBCDIC in the __MVS__ (OS/390) case) control
        codes to readable character sequences */
     if (c == nullSubsChar) {
-    sprintf(outStr, "<nul>");
+    snprintf(outStr, MAX_EXP_CHAR_LEN-1, "<nul>");
         return 5;
     }
 #ifdef __MVS__
     if (((unsigned char)c) <= 63) {
-        sprintf(outStr, "<%s>", ControlCodeTable[(unsigned char)c]);
+        snprintf(outStr, MAX_EXP_CHAR_LEN-1, "<%s>", ControlCodeTable[(unsigned char)c]);
         return strlen(outStr);
     }
 #else
     if (((unsigned char)c) <= 31) {
-        sprintf(outStr, "<%s>", ControlCodeTable[(unsigned char)c]);
+        snprintf(outStr, MAX_EXP_CHAR_LEN-1, "<%s>", ControlCodeTable[(unsigned char)c]);
         return strlen(outStr);
     } else if (c == 127) {
-        sprintf(outStr, "<del>");
+        snprintf(outStr, MAX_EXP_CHAR_LEN-1, "<del>");
         return 5;
     }
 #endif
@@ -2029,6 +2029,7 @@ static void insertCol(textBuffer *buf, int column, int startPos,
     NEditFree(expText);
     outStr = (char*) NEditMalloc(expReplLen + expInsLen +
             nLines * (column + insWidth + MAX_EXP_CHAR_LEN) + 1);
+    int outStrLen= expReplLen + expInsLen +nLines * (column + insWidth + MAX_EXP_CHAR_LEN)+1;
     
     /* Loop over all lines in the buffer between start and end inserting
        text at column, splitting tabs and adding padding appropriately */
@@ -2041,7 +2042,7 @@ static void insertCol(textBuffer *buf, int column, int startPos,
         insLine = copyLine(insPtr, &len);
         insPtr += len;
         insertColInLine(line, insLine, column, insWidth, buf->tabDist,
-            buf->useTabs, buf->nullSubsChar, outPtr, &len, &endOffset);
+            buf->useTabs, buf->nullSubsChar, outPtr, outStrLen, &len, &endOffset);
         NEditFree(line);
         NEditFree(insLine);
 #if 0   /* Earlier comments claimed that trailing whitespace could multiply on
@@ -2099,17 +2100,19 @@ static void deleteRect(textBuffer *buf, int start, int end, int rectStart,
     expText = expandTabs(text, 0, buf->tabDist, buf->nullSubsChar, &len);
     NEditFree(text);
     NEditFree(expText);
-    outStr = (char*)NEditMalloc(len + nLines * MAX_EXP_CHAR_LEN * 2 + 1);
+    size_t outStrLen = len + nLines * MAX_EXP_CHAR_LEN * 2 + 1;
+    outStr = (char*)NEditMalloc(outStrLen);
     
     /* loop over all lines in the buffer between start and end removing
        the text between rectStart and rectEnd and padding appropriately */
     lineStart = start;
     outPtr = outStr;
+    char *outPtrStart = outPtr;
     while (lineStart <= buf->length && lineStart <= end) {
         lineEnd = BufEndOfLine(buf, lineStart);
         line = BufGetRange(buf, lineStart, lineEnd);
         deleteRectFromLine(line, rectStart, rectEnd, buf->tabDist,
-            buf->useTabs, buf->nullSubsChar, outPtr, &len, &endOffset);
+            buf->useTabs, buf->nullSubsChar, outPtr, outStrLen-(outPtr-outPtrStart)-1, &len, &endOffset);
         NEditFree(line);
     outPtr += len;
     *outPtr++ = '\n';
@@ -2158,14 +2161,15 @@ static void overlayRect(textBuffer *buf, int startPos, int rectStart,
     expText = expandTabs(insText, 0, buf->tabDist, buf->nullSubsChar,
         &expInsLen);
     NEditFree(expText);
-    outStr = (char*)NEditMalloc(end-start + expInsLen +
-            nLines * (rectEnd + MAX_EXP_CHAR_LEN) + 1);
+    size_t outStrLen = end-start + expInsLen + nLines * (rectEnd + MAX_EXP_CHAR_LEN) + 1;
+    outStr = (char*)NEditMalloc(outStrLen);
     
     /* Loop over all lines in the buffer between start and end overlaying the
        text between rectStart and rectEnd and padding appropriately.  Trim
        trailing space from line (whitespace at the ends of lines otherwise
        tends to multiply, since additional padding is added to maintain it */
     outPtr = outStr;
+    char *outPtrStart = outPtr;
     lineStart = start;
     insPtr = insText;
     while (True) {
@@ -2174,7 +2178,7 @@ static void overlayRect(textBuffer *buf, int startPos, int rectStart,
         insLine = copyLine(insPtr, &len);
         insPtr += len;
         overlayRectInLine(line, insLine, rectStart, rectEnd, buf->tabDist,
-        buf->useTabs, buf->nullSubsChar, outPtr, &len, &endOffset);
+        buf->useTabs, buf->nullSubsChar, outPtr,  outStrLen-(outPtr-outPtrStart)-1, &len, &endOffset);
         NEditFree(line);
         NEditFree(insLine);
         for (c=outPtr+len-1; c>outPtr && (*c == ' ' || *c == '\t'); c--)
@@ -2209,7 +2213,7 @@ static void overlayRect(textBuffer *buf, int startPos, int rectStart,
 */
 static void insertColInLine(const char *line, const char *insLine,
         int column, int insWidth, int tabDist, int useTabs, char nullSubsChar,
-    char *outStr, int *outLen, int *endOffset)
+    char *outStr, int outStrLen, int *outLen, int *endOffset)
 {
     char *c, *outPtr, *retabbedStr;
     const char *linePtr;
@@ -2218,6 +2222,7 @@ static void insertColInLine(const char *line, const char *insLine,
           
     /* copy the line up to "column" */ 
     outPtr = outStr;
+    char *outPtrStart = outPtr;
     indent = 0;
     for (linePtr=line; *linePtr!='\0'; linePtr+=inc) {
         inc = Utf8CharLen((unsigned char*)linePtr);
@@ -2290,7 +2295,7 @@ static void insertColInLine(const char *line, const char *insLine,
     /* realign tabs for text beyond "column" and write it out */
     retabbedStr = realignTabs(linePtr, postColIndent, indent, tabDist,
         useTabs, nullSubsChar, &len);
-    strcpy(outPtr, retabbedStr);
+    strncpy(outPtr, retabbedStr, outStrLen-1-(outPtrStart-outPtr));
     NEditFree(retabbedStr);
     *endOffset = outPtr - outStr;
     *outLen = (outPtr - outStr) + len;
@@ -2306,7 +2311,7 @@ static void insertColInLine(const char *line, const char *insLine,
 ** deleted (as a hint for routines which need to position the cursor).
 */
 static void deleteRectFromLine(const char *line, int rectStart, int rectEnd,
-    int tabDist, int useTabs, char nullSubsChar, char *outStr, int *outLen,
+    int tabDist, int useTabs, char nullSubsChar, char *outStr, int outStrLen, int *outLen,
     int *endOffset)
 {
     int indent, preRectIndent, postRectIndent, len, inc;
@@ -2316,6 +2321,7 @@ static void deleteRectFromLine(const char *line, int rectStart, int rectEnd,
     
     /* copy the line up to rectStart */
     outPtr = outStr;
+    char *outPtrStart= outPtr;
     indent = 0;
     for (c=line; *c!='\0'; c+=inc) {
     if (indent > rectStart)
@@ -2356,7 +2362,7 @@ static void deleteRectFromLine(const char *line, int rectStart, int rectEnd,
        spaces, then back to tabs with the correct offset */
     retabbedStr = realignTabs(c, postRectIndent, indent, tabDist, useTabs,
             nullSubsChar, &len);
-    strcpy(outPtr, retabbedStr);
+    strncpy(outPtr, retabbedStr, outStrLen-1-(outPtrStart-outPtr));
     NEditFree(retabbedStr);
     *endOffset = outPtr - outStr;
     *outLen = (outPtr - outStr) + len;
@@ -2374,7 +2380,7 @@ static void deleteRectFromLine(const char *line, int rectStart, int rectEnd,
 */
 static void overlayRectInLine(const char *line, const char *insLine,
         int rectStart, int rectEnd, int tabDist, int useTabs,
-    char nullSubsChar, char *outStr, int *outLen, int *endOffset)
+    char nullSubsChar, char *outStr, int outStrLen, int *outLen, int *endOffset)
 {
     char *c, *outPtr, *retabbedStr;
     const char *linePtr;
@@ -2383,6 +2389,7 @@ static void overlayRectInLine(const char *line, const char *insLine,
     /* copy the line up to "rectStart" or just before the char that 
         contains it*/ 
     outPtr = outStr;
+    char *outPtrStart= outPtr;
     inIndent = outIndent = 0;
     for (linePtr=line; *linePtr!='\0'; linePtr++) {
     len = BufCharWidth(*linePtr, inIndent, tabDist, nullSubsChar);
@@ -2460,7 +2467,7 @@ static void overlayRectInLine(const char *line, const char *insLine,
     outIndent = postRectIndent;
     
     /* copy the text beyond "rectEnd" */
-    strcpy(outPtr, linePtr);
+    strncpy(outPtr, linePtr, outStrLen-1 -(outPtrStart-outPtr));
     *endOffset = outPtr - outStr;
     *outLen = (outPtr - outStr) + strlen(linePtr);
 }

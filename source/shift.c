@@ -399,7 +399,7 @@ char *ShiftText(char *text, int direction, int tabsAllowed, int tabDist,
                 tabsAllowed, tabDist, nChars) :
                 shiftLineLeft(lineStartPtr, textPtr-lineStartPtr, tabDist,
             nChars);
-        strcpy(shiftedPtr, shiftedLine);
+        strncpy(shiftedPtr, shiftedLine, bufLen);
         shiftedPtr += strlen(shiftedLine);
         NEditFree(shiftedLine);
         if (*textPtr == '\0') {

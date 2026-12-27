@@ -249,7 +249,7 @@ unsigned DialogF(int dialog_type, Widget parent, unsigned n, const char* title,
        hold one file name (MAXPATHLEN). Therefore, DF_MAX_MSG_LENGTH must be
        sufficiently larger than MAXPATHLEN.
     */
-    vsprintf (msgstr_vsp, msgstr, var);
+    vsnprintf (msgstr_vsp, DF_MAX_MSG_LENGTH, msgstr, var);
     va_end(var);
     
     strncpy(&titleCopy[0], title, MAX_TITLE_LEN);
@@ -366,7 +366,7 @@ unsigned DialogF(int dialog_type, Widget parent, unsigned n, const char* title,
 	    XtGetValues (dialog, args, argcount);
 	    XmStringGetLtoR (input_string_xms, XmSTRING_DEFAULT_CHARSET,
 		&input_string_ptr);
-	    strcpy (input_string, input_string_ptr);  /* This step is necessary */
+	    strncpy (input_string, input_string_ptr, strlen(input_string)-1);  /* This step is necessary */
 	    XmStringFree(input_string_xms );
             NEditFree(input_string_ptr);
              /* Important! Only intercept unexpected destroy events. */

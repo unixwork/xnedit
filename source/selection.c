@@ -277,7 +277,7 @@ static void fileCB(Widget widget, XtPointer wi, Atom *sel,
     
     /* extract name from #include syntax */
     if (sscanf(nameText, "#include \"%[^\"]\"", includeName) == 1)
-        strcpy(nameText, includeName);
+        strncpy(nameText, includeName, *length-1);
     else if (sscanf(nameText, "#include <%[^<>]>", includeName) == 1)
         snprintf(nameText, MAXPATHLEN-1, "%s%s", includeDir, includeName);
     

@@ -195,7 +195,7 @@ static int chunk (int paren, int *flag_param) {
 
    if (paren == PAREN) {
       if (Total_Paren >= NSUBEXP) {
-         sprintf (Error_Text, "number of ()'s > %d", (int) NSUBEXP);
+         snprintf (Error_Text, 127, "number of ()'s > %d", (int) NSUBEXP);
          CONVERT_FAIL (Error_Text);
       }
 
@@ -299,7 +299,7 @@ static int piece (int *flag_param) {
       item. */
 
    if (!(flags_local & HAS_WIDTH) && min_val > REG_ZERO) {
-      sprintf (Error_Text, "%c operand could be empty", op_code);
+      snprintf (Error_Text, 127, "%c operand could be empty", op_code);
 
       CONVERT_FAIL (Error_Text);
    }
@@ -314,7 +314,7 @@ static int piece (int *flag_param) {
    }
 
    if (IS_QUANTIFIER (*Reg_Parse)) {
-      sprintf (Error_Text, "nested quantifiers, %c%c", op_code, *Reg_Parse);
+      snprintf (Error_Text, 127, "nested quantifiers, %c%c", op_code, *Reg_Parse);
 
       CONVERT_FAIL (Error_Text);
    }
@@ -378,7 +378,7 @@ static int atom (int *flag_param) {
       case '?':
       case '+':
       case '*':
-         sprintf (Error_Text, "%c follows nothing", *(Reg_Parse - 1));
+         snprintf (Error_Text, 127, "%c follows nothing", *(Reg_Parse - 1));
          CONVERT_FAIL (Error_Text);
 
       case '{':
@@ -463,8 +463,8 @@ static int atom (int *flag_param) {
                            buffer [head++] = *Reg_Parse;
                            last_value = (unsigned int) test;
                         } else {
-                           sprintf (
-                              Error_Text,
+                           snprintf (
+                              Error_Text, 127,
                               "\\%c is an invalid escape sequence(3)",
                               *Reg_Parse);
 
@@ -539,7 +539,7 @@ static int atom (int *flag_param) {
                      buffer [head++] = *Reg_Parse;
 
                   } else {
-                     sprintf (Error_Text,
+                     snprintf (Error_Text, 127,
                               "\\%c is an invalid escape sequence(1)",
                               *Reg_Parse);
 
@@ -714,7 +714,7 @@ static int atom (int *flag_param) {
                      emit_convert_byte (*Reg_Parse);
 
                   } else {
-                     sprintf (Error_Text,
+                     snprintf (Error_Text, 127,
                               "\\%c is an invalid escape sequence(2)",
                               *(Reg_Parse + 1));
 
