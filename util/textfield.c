@@ -1190,6 +1190,7 @@ static void selectAllAP(Widget w, XEvent *event, String *args, Cardinal *nArgs) 
 
 static void insertPrimaryAP(Widget w, XEvent *event, String *args, Cardinal *nArgs) {
     TextFieldWidget tf = (TextFieldWidget)w;
+    XmProcessTraversal(w, XmTRAVERSE_CURRENT);
     tfInsertPrimary(tf, event);
 }
 
