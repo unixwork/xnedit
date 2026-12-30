@@ -1135,7 +1135,8 @@ struct FileElm {
 
 typedef struct {
     XmRenderTable normal, bold;
-    Pixel originalBlank;
+    Pixel originalBlank, originalSelectBg, originalSelectFg, selection;
+    Dimension originalHighlightThickness;
     Pixel background, foreground, stripe;
     Colormap colormap;
     Pixel allocated[2];
@@ -1550,15 +1551,19 @@ static void init_places_style(FileDialogData *data)
     XColor bg = {.pixel = style->background}, fg = {.pixel = style->foreground};
     XQueryColor(dpy, style->colormap, &bg);
     XQueryColor(dpy, style->colormap, &fg);
-    XtVaGetValues(grid, XmNblankBackground, &style->originalBlank, NULL);
+    /* Detail shares the grid and should retain its own selection colors. */
+    XtVaGetValues(grid, XmNblankBackground, &style->originalBlank,
+            XmNhighlightThickness, &style->originalHighlightThickness,
+            XmNselectBackground, &style->originalSelectBg,
+            XmNselectForeground, &style->originalSelectFg, NULL);
     if (bg.red > 0xd000 && bg.green > 0xd000 && bg.blue > 0xd000 &&
             fg.red < 0x8000 && fg.green < 0x8000 && fg.blue < 0x8000) {
         style->background = WhitePixelOfScreen(XtScreen(grid));
         bg.red = bg.green = bg.blue = 65535;
     }
     XColor blue = {.red=0x6070, .green=0x80a0, .blue=0x9fb0};
-    Pixel selection = places_color(dpy, style, blue);
-    XtVaSetValues(data->shortcuts, XmNselectBackground, selection,
+    style->selection = places_color(dpy, style, blue);
+    XtVaSetValues(data->shortcuts, XmNselectBackground, style->selection,
             XmNselectForeground, WhitePixelOfScreen(XtScreen(grid)), NULL);
     bg.red = (19 * bg.red + fg.red) / 20;
     bg.green = (19 * bg.green + fg.green) / 20;
@@ -2132,6 +2137,10 @@ static void setup_sidebar(FileDialogData *data)
     if (data->style.normal) {
         XtVaSetValues(data->grid, XmNblankBackground,
                 places ? data->style.background : data->style.originalBlank,
+                XmNhighlightThickness, places ? 0 : data->style.originalHighlightThickness,
+                XmNselectBackground, places ? data->style.selection : data->style.originalSelectBg,
+                XmNselectForeground, places ? WhitePixelOfScreen(XtScreen(data->grid))
+                                            : data->style.originalSelectFg,
                 XmNrowType, XmHEADING, XmNrow, 0,
                 XmNrowSizePolicy, places ? XmCONSTANT : XmVARIABLE,
                 XmNrowHeight, places ? 29 : 1, NULL);
