@@ -42,6 +42,7 @@
 
 #include <X11/Xresource.h>
 #include <X11/keysym.h>
+#include <X11/cursorfont.h>
 
 
 /* nedit utils */
@@ -82,7 +83,8 @@ static Pixmap newFolderIcon32;
 
 static XColor bgColor;
 
-static int LastView = -1; // 0: icon   1: list   2: grid
+enum { VIEW_LIST = 1, VIEW_DETAIL, VIEW_PLACES };
+static int LastView = -1;
 static int ShowHidden = -1;
 static char *LastFilter;
 
@@ -978,6 +980,8 @@ struct FileElm {
 #define SEARCH_TIMEOUT 1500
 #endif
 
+static const char *placeFolders[] = {"Desktop", "Documents", "Downloads"};
+
 struct FileDialogData {
     Widget shell;
     
@@ -992,6 +996,14 @@ struct FileDialogData {
     // dir/file list view
     Widget listform;
     Widget dirlist;
+    Widget placesItem;
+    Widget divider;
+    int sidebarWidth;
+    int dragOffset;
+    Widget dirLabel;
+    Widget fileLabel;
+    char *places[2 + XtNumber(placeFolders)];
+    int placeCount;
     Widget filelist;
     Widget filelistcontainer;
     
@@ -1266,23 +1278,55 @@ static char* date_str(time_t tm) {
     return str;
 }
 
-static void filegridwidget_add(Widget grid, int showHidden, char *filter, FileElm *ls, int count, int maxWidth)
+/* Keep the metadata columns visible when the listing changes width. */
+static void fit_name_column(Widget grid, Boolean places)
 {
-    XmLGridAddRows(grid, XmCONTENT, 1, count);
+    Dimension width, shadow;
+    XtVaGetValues(grid, XmNwidth, &width, XmNshadowThickness, &shadow, NULL);
+    int available = width - 2 * shadow - XmLGridVSBWidth(grid) - 2;
+    for (int col = 1; col <= 2; col++)
+        available -= XmLGridColumnWidthInPixels(XmLGridGetColumn(grid, XmCONTENT, col));
+    /* Detail keeps its natural name width for long filenames. */
+    if (!places && available <= (int)XmLGridColumnWidthInPixels(
+            XmLGridGetColumn(grid, XmCONTENT, 0)))
+        return;
+    if (available < 120)
+        available = 120;
+    XtVaSetValues(grid, XmNcolumnRangeStart, 0, XmNcolumnRangeEnd, 0,
+            XmNcolumnWidth, available, XmNcolumnSizePolicy, XmCONSTANT, NULL);
+}
+
+static void grid_resized(Widget grid, XtPointer client, XtPointer call)
+{
+    FileDialogData *data = client;
+    XmLGridCallbackStruct *cb = call;
+    if (cb->reason == XmCR_RESIZE_GRID && data->selectedview == VIEW_PLACES)
+        fit_name_column(grid, True);
+}
+
+static void filegridwidget_add(FileDialogData *data, char *filter,
+        FileElm *dirs, int dircount, FileElm *files, int filecount, int maxWidth)
+{
+    Widget grid = data->grid;
+    int count = dircount + filecount;
+    XtVaSetValues(grid, XmNlayoutFrozen, True, NULL);
+    XmLGridAddRows(grid, XmCONTENT, 0, count);
     
     int row = 0;
     for(int i=0;i<count;i++) {
-        FileElm *e = &ls[i];
+        FileElm *e = i < dircount ? &dirs[i] : &files[i-dircount];
         
         char *name = FileName(e->path);
-        if((!showHidden && name[0] == '.') || (!e->isDirectory && fnmatch(filter, name, 0))) {
+        if((!data->showHidden && name[0] == '.') || (!e->isDirectory && fnmatch(filter, name, 0))) {
             e->isHidden = True;
             continue;
         }
         e->isHidden = False;
         
         // name
-        XmString str = FSNameCreateLocalized(name);
+        char *label = e->isDirectory ? ConcatPath(name, "") : NULL;
+        XmString str = FSNameCreateLocalized(label ? label : name);
+        NEditFree(label);
         XtVaSetValues(grid,
                 XmNcolumn, 0, 
                 XmNrow, row,
@@ -1342,30 +1386,110 @@ static void filegridwidget_add(Widget grid, int showHidden, char *filter, FileEl
         XmNcolumnSizePolicy, XmVARIABLE,
         NULL);
     
-    XmLGridColumn column0 = XmLGridGetColumn(grid, XmCONTENT, 1);
-    XmLGridColumn column1 = XmLGridGetColumn(grid, XmCONTENT, 1);
-    XmLGridColumn column2 = XmLGridGetColumn(grid, XmCONTENT, 2);
-    
-    Dimension col0Width = XmLGridColumnWidthInPixels(column0);
-    Dimension col1Width = XmLGridColumnWidthInPixels(column1);
-    Dimension col2Width = XmLGridColumnWidthInPixels(column2);
-    
-    Dimension totalWidth = col0Width + col1Width + col2Width;
-    
-    Dimension gridWidth = 0;
-    Dimension gridShadow = 0;
-    XtVaGetValues(grid, XmNwidth, &gridWidth, XmNshadowThickness, &gridShadow, NULL);
-    
-    Dimension widthDiff = gridWidth - totalWidth - gridShadow - gridShadow;
-    
-    if(gridWidth > totalWidth) {
-            XtVaSetValues(grid,
-            XmNcolumnRangeStart, 0,
-            XmNcolumnRangeEnd, 0,
-            XmNcolumnWidth, col0Width + widthDiff - XmLGridVSBWidth(grid) - 2,
-            XmNcolumnSizePolicy, XmCONSTANT,
-            NULL);
+    XtVaSetValues(grid, XmNlayoutFrozen, False, NULL);
+    fit_name_column(grid, data->selectedview == VIEW_PLACES);
+}
+
+#define DIVIDER_WIDTH 9
+
+/* Limit the visible width without losing the user's choice on a temporary
+ * window shrink. The right pane gets all additional horizontal space. */
+static int sidebar_width(FileDialogData *data, int requested)
+{
+    Dimension width;
+    XtVaGetValues(data->listform, XmNwidth, &width, NULL);
+    int limit = (int)width - DIVIDER_WIDTH - 300;
+    if (limit < 100)
+        limit = 100;
+    return requested < 100 ? 100 : requested > limit ? limit : requested;
+}
+
+static void sidebar_event(Widget w, XtPointer client, XEvent *event, Boolean *dispatch)
+{
+    FileDialogData *data = client;
+    if (data->selectedview != VIEW_PLACES)
+        return;
+    switch (event->type) {
+    case EnterNotify: {
+        Cursor cursor = XCreateFontCursor(XtDisplay(w), XC_sb_h_double_arrow);
+        XDefineCursor(XtDisplay(w), XtWindow(w), cursor);
+        XFreeCursor(XtDisplay(w), cursor);
+        return;
     }
+    case ButtonPress:
+        if (event->xbutton.button == Button1)
+            data->dragOffset = event->xbutton.x;
+        return;
+    case MotionNotify: {
+        Position x, y;
+        XtTranslateCoords(data->listform, 0, 0, &x, &y);
+        data->sidebarWidth = sidebar_width(data,
+                event->xmotion.x_root - x - data->dragOffset);
+        break;
+    }
+    case ConfigureNotify:
+        break;
+    default:
+        return;
+    }
+    XtVaSetValues(data->divider, XmNleftOffset,
+            sidebar_width(data, data->sidebarWidth), NULL);
+}
+
+/* The Places sidebar uses the existing directory list and stays populated
+ * across directory changes. Only the grid needs rebuilding. */
+static void add_place(FileDialogData *data, const char *label, char *path)
+{
+    XmString item = XmStringCreateLocalized((char *)label);
+    XmListAddItemUnselected(data->dirlist, item, 0);
+    XmStringFree(item);
+    data->places[data->placeCount++] = path;
+}
+
+static void setup_sidebar(FileDialogData *data)
+{
+    Boolean places = data->selectedview == VIEW_PLACES;
+    Widget scroller = XtParent(data->dirlist);
+    if (places) {
+        XtVaSetValues(data->divider, XmNleftOffset,
+                sidebar_width(data, data->sidebarWidth), NULL);
+        XtManageChild(data->divider);
+        XtVaSetValues(scroller, XmNrightAttachment, XmATTACH_WIDGET,
+                XmNrightWidget, data->divider, NULL);
+    } else {
+        XtVaSetValues(scroller, XmNrightAttachment, XmATTACH_POSITION,
+                XmNrightPosition, 35, NULL);
+        XtUnmanageChild(data->divider);
+    }
+    int gap = places ? DIVIDER_WIDTH : WIDGET_SPACING;
+    XtVaSetValues(data->gridcontainer, XmNleftOffset, gap, NULL);
+    XtVaSetValues(data->fileLabel, XmNleftOffset, gap, NULL);
+    XmString left = XmStringCreateLocalized(places ? "Places" : "Directories");
+    XmString right = XmStringCreateLocalized(places ? "Folders and Files" : "Files");
+    XtVaSetValues(data->dirLabel, XmNlabelString, left, NULL);
+    XtVaSetValues(data->fileLabel, XmNlabelString, right, NULL);
+    XmStringFree(left);
+    XmStringFree(right);
+    if (!places)
+        return;
+
+    const char *home = GetHomeDir();
+    add_place(data, "Home", NEditStrdup(home));
+    for (size_t i = 0; i < XtNumber(placeFolders); i++) {
+        char *path = ConcatPath(home, placeFolders[i]);
+        struct stat st;
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
+            add_place(data, placeFolders[i], path);
+        else
+            NEditFree(path);
+    }
+    add_place(data, "File System", NEditStrdup("/"));
+}
+
+static void free_places(FileDialogData *data)
+{
+    while (data->placeCount)
+        NEditFree(data->places[--data->placeCount]);
 }
 
 static void filedialog_update_grid(
@@ -1382,18 +1506,25 @@ static void filedialog_update_grid(
         filterStr = "*";
     }
     
-    // update dir list
-    filelistwidget_add(data->dirlist, data->showHidden, "*", dirs, dircount);
-    // update file detail grid
-    filegridwidget_add(data->grid, data->showHidden, filterStr, files, filecount, maxnamelen);
-    
+    if (data->selectedview != VIEW_PLACES) {
+        filelistwidget_add(data->dirlist, data->showHidden, "*", dirs, dircount);
+        dircount = 0;
+    } else {
+        XmListDeselectAllItems(data->dirlist);
+        for (int i = 0; i < data->placeCount; i++)
+            if (data->currentPath && !strcmp(data->currentPath, data->places[i]))
+                XmListSelectPos(data->dirlist, i+1, False);
+    }
+    filegridwidget_add(data, filterStr,
+            dirs, dircount, files, filecount, maxnamelen);
+
     XtFree(filter);
 }
 
 static void cleanupGrid(FileDialogData *data)
 {
-    // cleanup dir list widget
-    XmListDeleteAllItems(data->dirlist);
+    if (data->selectedview != VIEW_PLACES)
+        XmListDeleteAllItems(data->dirlist);
     
     // cleanup grid
     Cardinal rows = 0;
@@ -1494,6 +1625,9 @@ void file_array_add(FileElm **files, int *alloc, int *count, FileElm elm) {
 
 static void filedialog_update_dir(FileDialogData *data, char *path)
 {  
+    data->searchBufPos = 0;
+    if (data->selectedview == VIEW_PLACES)
+        data->selIsDir = True;
     ViewUpdateFunc update_view = NULL;
     switch(data->selectedview) {
         case 1: {
@@ -1501,7 +1635,8 @@ static void filedialog_update_dir(FileDialogData *data, char *path)
             update_view = filedialog_update_lists;
             break;
         }
-        case 2: {
+        case VIEW_PLACES:
+        case VIEW_DETAIL: {
             cleanupGrid(data);
             update_view = filedialog_update_grid;
             break;
@@ -1514,27 +1649,18 @@ static void filedialog_update_dir(FileDialogData *data, char *path)
     if(path) {
         struct stat s;
         int r = stat(path, &s);
-        if((!r == !S_ISDIR(s.st_mode)) || (r && errno == ENOENT && data->type == FILEDIALOG_SAVE)) {
+        if((!r && !S_ISDIR(s.st_mode)) || (r && errno == ENOENT && data->type == FILEDIALOG_SAVE)) {
             // open file
             NEditFree(data->selectedPath);
             data->selectedPath = NEditStrdup(path);
 
+            data->selIsDir = False;
             openFile = FileName(path);
             path = ParentPath(path);
 
             PathBarSetPath(data->pathBar, path);
         }
         
-        FileElm *dirs = calloc(sizeof(FileElm), FILE_ARRAY_SIZE);
-        FileElm *files = calloc(sizeof(FileElm), FILE_ARRAY_SIZE);
-        int dirs_alloc = FILE_ARRAY_SIZE;
-        int files_alloc = FILE_ARRAY_SIZE;
-        
-        filedialog_cleanup_filedata(data);
-        
-        int dircount = 0; 
-        int filecount = 0;
-        size_t maxNameLen = 0;
         DIR *dir = opendir(path);
         if(!dir) {
             DialogF(
@@ -1546,9 +1672,23 @@ static void filedialog_update_dir(FileDialogData *data, char *path)
                     "OK",
                     path,
                     strerror(errno));
+            if (openFile)
+                NEditFree(path);
+            if (data->currentPath)
+                update_view(data, data->dirs, data->files, data->dircount,
+                        data->filecount, data->maxnamelen);
             return;
         }
-    
+        FileElm *dirs = calloc(sizeof(FileElm), FILE_ARRAY_SIZE);
+        FileElm *files = calloc(sizeof(FileElm), FILE_ARRAY_SIZE);
+        int dirs_alloc = FILE_ARRAY_SIZE;
+        int files_alloc = FILE_ARRAY_SIZE;
+
+        filedialog_cleanup_filedata(data);
+
+        int dircount = 0;
+        int filecount = 0;
+        size_t maxNameLen = 0;
         /* dir reading complete - set the path textfield */  
         char *oldPath = data->currentPath;
         data->currentPath = NEditStrdup(path);
@@ -1635,15 +1775,27 @@ char* set_selected_path(FileDialogData *data, const char *path) {
     return data->selectedPath;
 }
 
-void set_path_from_row(FileDialogData *data, int row) {
+static FileElm *grid_entry(FileDialogData *data, int row) {
     FileElm *elm = NULL;
     XmLGridRow rowPtr = XmLGridGetRow(data->grid, XmCONTENT, row);
-    XtVaGetValues(data->grid, XmNrowPtr, rowPtr, XmNrowUserData, &elm, NULL);
+    if (rowPtr)
+        XtVaGetValues(data->grid, XmNrowPtr, rowPtr, XmNrowUserData, &elm, NULL);
+    return elm;
+}
+
+static void set_path_from_row(FileDialogData *data, int row) {
+    FileElm *elm = grid_entry(data, row);
     if(!elm) {
         fprintf(stderr, "error: no row data\n");
         return;
     }
     
+    if (elm->isDirectory) {
+        NEditFree(data->selectedPath);
+        data->selectedPath = NULL;
+        data->selIsDir = True;
+        return;
+    }
     char *path = NEditStrdup(elm->path);
     filedialog_check_iofilters(data, path);
     
@@ -1678,7 +1830,25 @@ void grid_select(Widget w, FileDialogData *data, XmLGridCallbackStruct *cb) {
     set_path_from_row(data, cb->row);
 }
 
+static void visit_folder(FileDialogData *data, const char *folder)
+{
+    /* Rebuilding the grid frees its entries, including the original path. */
+    char *path = NEditStrdup(folder);
+    filedialog_update_dir(data, path);
+    if (data->currentPath)
+        PathBarSetPath(data->pathBar, data->currentPath);
+    NEditFree(path);
+    XmProcessTraversal(data->grid, XmTRAVERSE_CURRENT);
+}
+
 void grid_activate(Widget w, FileDialogData *data, XmLGridCallbackStruct *cb) {
+    FileElm *entry = grid_entry(data, cb->row);
+    if (!entry)
+        return;
+    if (entry->isDirectory) {
+        visit_folder(data, entry->path);
+        return;
+    }
     set_path_from_row(data, cb->row);
     filedialog_ok(w, data, NULL);
 }
@@ -1732,36 +1902,26 @@ void grid_key_pressed(Widget w, FileDialogData *data, XmLGridCallbackStruct *cb)
         return;
     }
 
-    // if data->showHidden is 0, data->files contains more items than the grid
-    // this means SelectedRow might not be the correct index for data->files
-    // we have to count files manually and increase 'row', if the file
-    // is actually displayed in the grid
+    /* Match the visible rows, including directories and excluding filtered files. */
+    int dirs = data->selectedview == VIEW_PLACES ? data->dircount : 0;
     int row = 0;
-    int selectedRow = XmLGridGetSelectedRow(w);
-    
+    int selected = XmLGridGetSelectedRow(w);
     int match = -1;
-    
-    for(int i=0;i<data->filecount;i++) {
-        const char *name = FileName(data->files[i].path);
-        if(!data->showHidden && name[0] == '.') continue;
-        
-        size_t namelen = strlen(name);
-        
-        size_t cmplen = namelen < data->searchBufPos ? namelen : data->searchBufPos;
-        if(!memcmp(name, data->searchBuf, cmplen)) {
-            if(row <= selectedRow) {
-                if(match == -1) {
-                    match = row;
-                }
-            } else {
+    for (int i = 0; i < dirs + data->filecount; i++) {
+        FileElm *entry = i < dirs ? &data->dirs[i] : &data->files[i-dirs];
+        if (entry->isHidden)
+            continue;
+        if (!strncmp(FileName(entry->path), data->searchBuf, data->searchBufPos)) {
+            if (match == -1)
+                match = row;
+            if (row > selected) {
                 match = row;
                 break;
             }
         }
-        
         row++;
     }
-    
+
     if(match > -1) {
         XmLGridSelectRow(w, match, True);
         XmLGridFocusAndShowRow(w, match+1);
@@ -1805,6 +1965,11 @@ void grid_header_clicked(Widget w, FileDialogData *data, XmLGridCallbackStruct *
 
 void dirlist_activate(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 {
+    if (data->selectedview == VIEW_PLACES) {
+        if (cb->item_position > 0 && cb->item_position <= data->placeCount)
+            visit_folder(data, data->places[cb->item_position-1]);
+        return;
+    }
     const char *p = get_path_from_list(data->dirs, data->dircount, cb->item_position-1);
     char *path = set_selected_path(data, p);
     if(path) {
@@ -1816,6 +1981,10 @@ void dirlist_activate(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 
 void dirlist_select(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 {
+    if (data->selectedview == VIEW_PLACES) {
+        dirlist_activate(w, data, cb);
+        return;
+    }
     const char *p = get_path_from_list(data->dirs, data->dircount, cb->item_position-1);
     if(set_selected_path(data, p)) {
         data->selIsDir = TRUE;
@@ -1906,6 +2075,11 @@ static void filedialog_ok(Widget w, FileDialogData *data, XtPointer d)
             }
             XtFree(newName);
         }
+    } else if (data->selectedview == VIEW_PLACES && data->selIsDir) {
+        int row = XmLGridGetSelectedRow(data->grid);
+        FileElm *entry = row >= 0 ? grid_entry(data, row) : NULL;
+        if (entry && entry->isDirectory)
+            visit_folder(data, entry->path);
     } else if(data->selectedPath) {
         if(!data->selIsDir) {
             filedilalog_ok_end(data);
@@ -2054,8 +2228,13 @@ static void unselect_view(FileDialogData *data)
             cleanupLists(data);
             break;
         }
-        case 2: {
+        case VIEW_PLACES:
+        case VIEW_DETAIL: {
             XtUnmanageChild(data->listform);
+            if (data->selectedview == VIEW_PLACES) {
+                XmListDeleteAllItems(data->dirlist);
+                free_places(data);
+            }
             XtUnmanageChild(data->gridcontainer);
             cleanupGrid(data);
             
@@ -2072,7 +2251,8 @@ static void unselect_view(FileDialogData *data)
 static void select_listview(Widget w, FileDialogData *data, XtPointer u)
 {
     unselect_view(data);
-    data->selectedview = 1;
+    data->selectedview = VIEW_LIST;
+    setup_sidebar(data);
     XtManageChild(data->listform);
     XtManageChild(data->filelistcontainer);
     filedialog_update_dir(data, NULL);
@@ -2082,10 +2262,10 @@ static void select_listview(Widget w, FileDialogData *data, XtPointer u)
 
 static void select_detailview(Widget w, FileDialogData *data, XtPointer u)
 {
-    //XmLGridSetSort(data->grid, 0, XmSORT_ASCENDING);
-    
     unselect_view(data);
-    data->selectedview = 2;
+    data->selectedview = w == data->placesItem ? VIEW_PLACES : VIEW_DETAIL;
+    setup_sidebar(data);
+    XmLGridSetSort(data->grid, 0, XmSORT_ASCENDING);
     XtManageChild(data->listform);
     XtManageChild(data->gridcontainer);
     filedialog_update_dir(data, NULL);
@@ -2098,7 +2278,8 @@ static void select_view(FileDialogData *data)
     Widget w;
     switch(data->selectedview) {
         default: return;
-        case 0: w = data->grid; break;
+        case VIEW_PLACES:
+        case VIEW_DETAIL: w = data->grid; break;
         case 1: w = data->filelist; break;
     }
     XmProcessTraversal(w, XmTRAVERSE_CURRENT);
@@ -2208,12 +2389,12 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     
     if(LastView == -1) {
         LastView = GetPrefFsbView();
-        if(LastView < 0 || LastView > 2) {
+        if(LastView < VIEW_LIST || LastView > VIEW_PLACES) {
             LastView = 1;
         }
     }
 #ifndef FSB_ENABLE_DETAIL
-    if(LastView == 2) {
+    if(LastView != VIEW_LIST) {
         LastView = 1;
     }
 #endif
@@ -2279,18 +2460,23 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     
     Widget menu = XmCreatePulldownMenu(viewframe, "menu", NULL, 0);
     
+    XmString v3 = XmStringCreateLocalized("Places");
     XtSetArg(args[0], XmNlabelString, v1);
-    XtSetArg(args[1], XmNpositionIndex, LastView == 1 ? 0 : 1);
-    Widget mitem1 = XmCreatePushButton(menu, "menuitem", args, 2);
+    Widget mitem1 = XmCreatePushButton(menu, "menuitem", args, 1);
     XtSetArg(args[0], XmNlabelString, v2);
-    XtSetArg(args[1], XmNpositionIndex, LastView == 2 ? 0 : 2);
-    Widget mitem2 = XmCreatePushButton(menu, "menuitem", args, 2);
+    Widget mitem2 = XmCreatePushButton(menu, "menuitem", args, 1);
+    XtSetArg(args[0], XmNlabelString, v3);
+    data.placesItem = XmCreatePushButton(menu, "menuitem", args, 1);
     XtManageChild(mitem1);
 #ifdef FSB_ENABLE_DETAIL
     XtManageChild(mitem2);
+    XtManageChild(data.placesItem);
 #endif
     XmStringFree(v1);
-    XmStringFree(v2);;
+    XmStringFree(v2);
+    XmStringFree(v3);
+    XtAddCallback(data.placesItem, XmNactivateCallback,
+            (XtCallbackProc)select_detailview, &data);
     XtAddCallback(
             mitem1,
             XmNactivateCallback,
@@ -2303,6 +2489,9 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
             &data);
      
     n = 0;
+    Widget activeItem = LastView == VIEW_PLACES ? data.placesItem :
+            LastView == VIEW_DETAIL ? mitem2 : mitem1;
+    XtSetArg(args[n], XmNmenuHistory, activeItem); n++;
     XtSetArg(args[n], XmNsubMenuId, menu); n++;
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNmarginHeight, 0); n++;
@@ -2718,10 +2907,31 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtSetArg(args[n], XmNleftOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNrightOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNbottomOffset, WIDGET_SPACING); n++;
-    XtSetArg(args[n], XmNwidth, 580); n++;
-    XtSetArg(args[n], XmNheight, 400); n++;
+    int width = 580, height = 400;
+    if (LastView == VIEW_PLACES) {
+        int maxWidth = WidthOfScreen(XtScreen(form)) - 64;
+        int maxHeight = HeightOfScreen(XtScreen(form)) -
+                (type == FILEDIALOG_SAVE ? 400 : 280);
+        width = maxWidth < 800 ? maxWidth : 800;
+        height = maxHeight < 550 ? maxHeight : 550;
+        if (width < 400) width = 400;
+        if (height < 160) height = 160;
+    }
+    XtSetArg(args[n], XmNwidth, width); n++;
+    XtSetArg(args[n], XmNheight, height); n++;
     data.listform = XmCreateForm(form, "fds_listform", args, n); 
     
+    data.sidebarWidth = 150;
+    data.divider = XtVaCreateWidget("placesDivider", xmSeparatorWidgetClass,
+            data.listform, XmNorientation, XmVERTICAL,
+            XmNseparatorType, XmSHADOW_ETCHED_IN,
+            XmNwidth, DIVIDER_WIDTH, XmNleftAttachment, XmATTACH_FORM,
+            XmNtopAttachment, XmATTACH_FORM, XmNbottomAttachment, XmATTACH_FORM,
+            NULL);
+    XtAddEventHandler(data.divider, ButtonPressMask | Button1MotionMask |
+            EnterWindowMask, False, sidebar_event, &data);
+    XtAddEventHandler(data.listform, StructureNotifyMask, False, sidebar_event, &data);
+
     // dir/file lists
     n = 0;
     str = XmStringCreateLocalized("Directories");
@@ -2834,6 +3044,7 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
             NULL);
     
     //XmLGridSetStrings(data.grid, "Name|Size|Last Modified");
+    XtAddCallback(data.grid, XmNresizeCallback, grid_resized, &data);
     XtAddCallback(data.grid, XmNselectCallback, (XtCallbackProc)grid_select, &data);
     XtAddCallback(data.grid, XmNactivateCallback, (XtCallbackProc)grid_activate, &data);
     XtAddCallback(data.grid, XmNheaderClickCallback, (XtCallbackProc)grid_header_clicked, &data);
@@ -2853,10 +3064,14 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtManageChild(lsFileLabel);
     XmStringFree(str);
     
+    data.dirLabel = lsDirLabel;
+    data.fileLabel = lsFileLabel;
+    setup_sidebar(&data);
     Widget focus = NULL;
     switch(data.selectedview) {
         case 1: XtManageChild(data.listform); XtManageChild(data.filelistcontainer); focus = data.filelist; break;
-        case 2: XtManageChild(data.listform); XtManageChild(data.gridcontainer); focus = data.grid; break;
+        case VIEW_PLACES:
+        case VIEW_DETAIL: XtManageChild(data.listform); XtManageChild(data.gridcontainer); focus = data.grid; break;
     }
     if(data.type == FILEDIALOG_SAVE) {
         focus = data.name;
@@ -2985,6 +3200,7 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
         NEditFree(data.selectedPath);
     }
    
+    free_places(&data);
     filedialog_cleanup_filedata(&data);
     PathBarDestroy(data.pathBar);
     NEditFree(data.currentPath);

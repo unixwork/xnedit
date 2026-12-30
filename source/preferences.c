@@ -9750,12 +9750,13 @@ void MiscSettingsDialog(WindowInfo *window) {
             NULL);
     XmStringFree(s1);
     
-    XmString fdViewItems[2];
+    XmString fdViewItems[3];
     fdViewItems[0] = XmStringCreateLocalized("List");
     fdViewItems[1] = XmStringCreateLocalized("Detail");
+    fdViewItems[2] = XmStringCreateLocalized("Places");
     ac = 0;
     XtSetArg(args[ac], XmNitems, fdViewItems); ac++;
-    XtSetArg(args[ac], XmNitemCount, 2); ac++;
+    XtSetArg(args[ac], XmNitemCount, XtNumber(fdViewItems)); ac++;
     XtSetArg(args[ac], XmNcolumns, 12); ac++;
     XtSetArg(args[ac], XmNtopAttachment, XmATTACH_WIDGET); ac++;
     XtSetArg(args[ac], XmNtopWidget, header1); ac++;
@@ -9765,6 +9766,7 @@ void MiscSettingsDialog(WindowInfo *window) {
     XtManageChild(md.fdDefaultView);
     XmStringFree(fdViewItems[0]);
     XmStringFree(fdViewItems[1]);
+    XmStringFree(fdViewItems[2]);
     
     s1 = XmStringCreateLocalized("Default View");
     XtVaCreateManagedWidget("miscLabel", xmLabelWidgetClass, md.form,
@@ -10458,6 +10460,10 @@ void MiscSettingsDialog(WindowInfo *window) {
         }
         case 2: {
             fsbView = XmStringCreateSimple("Detail");
+            break;
+        }
+        case 3: {
+            fsbView = XmStringCreateSimple("Places");
             break;
         }
     }
