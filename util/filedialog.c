@@ -35,6 +35,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 
+#if (XmVersion == 2003 && XmUPDATE_LEVEL >= 3 && USE_XFT == 1) || XmVersion > 2003
+#include <X11/Xft/Xft.h>
+#endif
 #include <Xm/PrimitiveP.h>
 #include <Xm/XpmP.h>
 #include "fileD-pixmaps.xpm"
@@ -1513,17 +1516,28 @@ static void grid_resized(Widget grid, XtPointer client, XtPointer call)
 static XmRenderTable places_font(Widget w, Boolean bold)
 {
 #if (XmVersion == 2003 && XmUPDATE_LEVEL >= 3 && USE_XFT == 1) || XmVersion > 2003
-    Arg args[5];
-    XtSetArg(args[0], XmNfontType, XmFONT_IS_XFT);
-    XtSetArg(args[1], XmNfontName, "Sans");
-    XtSetArg(args[2], XmNfontStyle, bold ? "Bold" : "Regular");
-    XtSetArg(args[3], XmNfontSize, 10);
-    XtSetArg(args[4], XmNloadModel, XmLOAD_IMMEDIATE);
-    XmRendition font = XmRenditionCreate(w, XmFONTLIST_DEFAULT_TAG, args, 5);
-    if (font) {
-        XmRenderTable table = XmRenderTableAddRenditions(NULL, &font, 1, XmMERGE_NEW);
-        XmRenditionFree(font);
-        return table;
+    /* OpenMotif caches named Xft renditions beyond the dialog lifetime.
+     * Give each rendition its own Xft reference so its last render table
+     * releases the font without going through that cache. */
+    Display *dpy = XtDisplay(w);
+    const char *style = bold ? "Bold" : "Regular";
+    XftFont *xft = XftFontOpen(dpy, XScreenNumberOfScreen(XtScreen(w)),
+            FC_FAMILY, FcTypeString, "Sans",
+            FC_STYLE, FcTypeString, style,
+            FC_SIZE, FcTypeInteger, 10, NULL);
+    if (xft) {
+        Arg args[2];
+        XtSetArg(args[0], XmNfontType, XmFONT_IS_XFT);
+        XtSetArg(args[1], XmNxftFont, xft);
+        XmRendition font = XmRenditionCreate(w, XmFONTLIST_DEFAULT_TAG, args, 2);
+        if (font) {
+            XmRenderTable table = XmRenderTableAddRenditions(NULL, &font, 1, XmMERGE_NEW);
+            XmRenditionFree(font);
+            if (table)
+                return table;
+        } else {
+            XftFontClose(dpy, xft);
+        }
     }
 #endif
     return XmLRenderTableCopyDefault(w);
@@ -1582,10 +1596,27 @@ static void free_places_style(FileDialogData *data)
     if (!style->normal)
         return;
     Display *dpy = XtDisplay(data->grid);
+    /* Drop cell references before releasing the two render tables. */
+    XmLGridDeleteAllRows(data->grid, XmCONTENT);
     if (style->ncolors)
         XFreeColors(dpy, style->colormap, style->allocated, style->ncolors, 0);
+#if (XmVersion == 2003 && XmUPDATE_LEVEL >= 3 && USE_XFT == 1) || XmVersion > 2003
+    /* Xft keeps unreferenced fonts in a display-wide cache. Allow eviction
+     * while releasing the Places renditions, then reload the X defaults.
+     * XNEdit does not install programmatic Xft defaults. */
+    FcPattern *policy = FcPatternBuild(NULL,
+            XFT_MAX_UNREF_FONTS, FcTypeInteger, 0, NULL);
+    if (policy && !XftDefaultSet(dpy, policy)) {
+        FcPatternDestroy(policy);
+        policy = NULL;
+    }
+#endif
     XmRenderTableFree(style->normal);
     XmRenderTableFree(style->bold);
+#if (XmVersion == 2003 && XmUPDATE_LEVEL >= 3 && USE_XFT == 1) || XmVersion > 2003
+    if (policy)
+        XftDefaultSet(dpy, NULL);
+#endif
 }
 
 /* Set ranges while layout is frozen. Only content cells are affected. */
@@ -4006,12 +4037,22 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
         NEditFree(data.selectedPath);
     }
    
+    /* Xt can defer destruction until the outer event dispatch returns.
+     * Pending exposes must not use the render tables or stack-local data
+     * after FileDialog returns. Detach before deleting any rows. */
+    XtUnmapWidget(dialog);
+    XtRemoveCallback(data.grid, XmNcellDrawCallback, draw_heading, &data);
+    XtRemoveCallback(data.shortcuts, XmNcellDrawCallback, draw_heading, &data);
+    XtRemoveCallback(data.grid, XmNresizeCallback, grid_resized, &data);
+    XtRemoveCallback(data.shortcuts, XmNresizeCallback, shortcut_resize, &data);
+    XtRemoveEventHandler(data.listform, StructureNotifyMask, False, sidebar_event, &data);
+    XtRemoveEventHandler(data.divider, ButtonPressMask | Button1MotionMask |
+            EnterWindowMask, False, sidebar_event, &data);
     free_places(&data);
     free_places_style(&data);
     filedialog_cleanup_filedata(&data);
     PathBarDestroy(data.pathBar);
     NEditFree(data.currentPath);
-    XtUnmapWidget(dialog);
     XtDestroyWidget(dialog);
     return data.status;
 }
