@@ -36,6 +36,8 @@
 #include <fcntl.h>
 
 #include <Xm/PrimitiveP.h>
+#include <Xm/XpmP.h>
+#include "fileD-pixmaps.xpm"
 #include <X11/CoreP.h>
 
 #include"../Microline/XmL/Grid.h"
@@ -87,6 +89,10 @@ enum { VIEW_LIST = 1, VIEW_DETAIL, VIEW_PLACES };
 static int LastView = -1;
 static int ShowHidden = -1;
 static char *LastFilter;
+static char *recentPatterns[6];
+static const char *const commonPatterns[] = {
+    "*", "*.c", "*.h", "*.cpp", "*.py", "*.sh", "*.txt", "*.md"
+};
 
 typedef int(*FileCmpFunc)(const char *s1, const char *s2);
 
@@ -543,6 +549,150 @@ static void NameSetString(Widget textfield, const char *str) {
 
 typedef void(*updatedir_callback)(void*,char*);
 
+/* Like the new-folder pixmaps these are shared across dialogs. */
+typedef struct {
+    Pixmap image, mask;
+} PlaceImage;
+
+static PlaceImage folderIcon, diskIcon, plusIcon, minusIcon, gradient, highlight,
+        sortUp, sortDown;
+
+static void load_image(Widget w, PlaceImage *icon, char **xpm, Boolean flatten)
+{
+    Display *dpy = XtDisplay(w);
+    Window root = RootWindowOfScreen(XtScreen(w));
+    XpmAttributes attr = {0};
+    attr.valuemask = XpmDepth | XpmColormap | XpmSize;
+    attr.depth = w->core.depth;
+    attr.colormap = w->core.colormap;
+    if (XpmCreatePixmapFromData(dpy, root, xpm, &icon->image, &icon->mask, &attr) < 0)
+        return;
+    /* Extend the gradient with the panel colour so tall buttons don't tile. */
+    if (icon == &gradient || icon == &highlight) {
+        Pixmap tile = XCreatePixmap(dpy, root, attr.width, 128, attr.depth);
+        GC gc = XCreateGC(dpy, tile, 0, NULL);
+        XSetForeground(dpy, gc, w->core.background_pixel);
+        XFillRectangle(dpy, tile, gc, 0, 0, attr.width, 128);
+        XCopyArea(dpy, icon->image, tile, gc, 0, 0, attr.width, attr.height, 0, 0);
+        XFreeGC(dpy, gc);
+        XFreePixmap(dpy, icon->image);
+        icon->image = tile;
+    }
+    /* Motif button labels do not take a separate transparency mask. */
+    if (flatten && icon->mask) {
+        Pixmap tile = XCreatePixmap(dpy, root, attr.width, attr.height, attr.depth);
+        GC gc = XCreateGC(dpy, tile, 0, NULL);
+        XSetForeground(dpy, gc, w->core.background_pixel);
+        if (gradient.image) {
+            XSetTile(dpy, gc, gradient.image);
+            XSetTSOrigin(dpy, gc, 0, ((int)attr.height - 32) / 2);
+            XSetFillStyle(dpy, gc, FillTiled);
+        }
+        XFillRectangle(dpy, tile, gc, 0, 0, attr.width, attr.height);
+        XSetClipMask(dpy, gc, icon->mask);
+        XCopyArea(dpy, icon->image, tile, gc, 0, 0, attr.width, attr.height, 0, 0);
+        XFreeGC(dpy, gc);
+        XFreePixmap(dpy, icon->image);
+        icon->image = tile;
+    }
+    XpmFreeAttributes(&attr);
+}
+
+static void load_places_art(Widget w)
+{
+    static Boolean loaded;
+    if (loaded)
+        return;
+    loaded = True;
+    load_image(w, &gradient, vgradient_xpm, False);
+    load_image(w, &highlight, vgradient_highlight_xpm, False);
+    load_image(w, &folderIcon, folder_icon_xpm, False);
+    load_image(w, &diskIcon, hdd_xpm, True);
+    load_image(w, &plusIcon, list_add_xpm, True);
+    load_image(w, &minusIcon, list_remove_xpm, True);
+    load_image(w, &sortUp, uparrow_xpm, False);
+    load_image(w, &sortDown, downarrow_xpm, False);
+}
+
+/* fileD uses a soft one-pixel outline around a white raised edge. */
+static Pixel panelColor, edgeColor, bevelColor, highlightColor;
+
+static Pixel dialog_color(Widget w, char *name, Pixel fallback)
+{
+    Pixel pixel;
+    XrmValue from = {strlen(name)+1, name}, to = {sizeof(pixel), (XPointer)&pixel};
+    return XtConvertAndStore(w, XmRString, &from, XmRPixel, &to) ? pixel : fallback;
+}
+
+static void mark_sliders(Widget container)
+{
+    Widget h = NULL, v = NULL;
+    XtVaGetValues(container, XmNhorizontalScrollBar, &h,
+            XmNverticalScrollBar, &v, NULL);
+    if (h)
+        XtVaSetValues(h, XmNsliderMark, XmTHUMB_MARK, NULL);
+    if (v)
+        XtVaSetValues(v, XmNsliderMark, XmTHUMB_MARK, NULL);
+}
+
+static void decorate_dialog(Widget w)
+{
+    if (XmIsForm(w) || XmIsRowColumn(w) || XmIsDrawingArea(w)) {
+        XtVaSetValues(w, XmNbackground, panelColor, NULL);
+        WidgetList children;
+        Cardinal count;
+        XtVaGetValues(w, XmNchildren, &children, XmNnumChildren, &count, NULL);
+        for (Cardinal i = 0; i < count; i++)
+            decorate_dialog(children[i]);
+    } else if (XmIsComboBox(w)) {
+        XtVaSetValues(w, XmNbackground, panelColor, XmNshadowThickness, 1,
+                XmNtopShadowColor, WhitePixelOfScreen(XtScreen(w)),
+                XmNbottomShadowColor, edgeColor, NULL);
+        Widget field = NULL, list = NULL;
+        XtVaGetValues(w, XmNtextField, &field, XmNlist, &list, NULL);
+        if (field)
+            XtVaSetValues(field, XmNbackground, panelColor, NULL);
+        if (list) {
+            XtVaSetValues(list, XmNbackground, panelColor, NULL);
+            mark_sliders(XtParent(list));
+        }
+    } else if (XmIsLabel(w) && !XmIsPushButton(w) && !XmIsToggleButton(w)) {
+        XtVaSetValues(w, XmNbackground, panelColor,
+                XmNforeground, BlackPixelOfScreen(XtScreen(w)), NULL);
+    } else if (XmIsSeparator(w) || XmIsToggleButton(w)) {
+        XtVaSetValues(w, XmNbackground, panelColor,
+                XmNforeground, BlackPixelOfScreen(XtScreen(w)),
+                XmNtopShadowColor, WhitePixelOfScreen(XtScreen(w)),
+                XmNbottomShadowColor, edgeColor, NULL);
+    }
+}
+
+static void shade_hover(Widget w, XtPointer client, XEvent *event, Boolean *dispatch)
+{
+    if (event->type == EnterNotify || event->type == LeaveNotify)
+        XtVaSetValues(w, XmNbackgroundPixmap,
+                event->type == EnterNotify ? highlight.image : gradient.image, NULL);
+}
+
+static void shade_button(Widget w)
+{
+    if (highlight.image && gradient.image)
+        XtAddEventHandler(w, EnterWindowMask | LeaveWindowMask, False, shade_hover, NULL);
+    if (gradient.image)
+        XtVaSetValues(w, XmNbackgroundPixmap, gradient.image,
+                XmNforeground, BlackPixelOfScreen(XtScreen(w)),
+                XmNbackground, panelColor, XmNhighlightThickness, 1,
+                XmNhighlightColor, highlightColor, XmNshadowThickness, 1,
+                XmNtopShadowColor, WhitePixelOfScreen(XtScreen(w)),
+                XmNbottomShadowColor, edgeColor, NULL);
+    if (XmIsPushButton(w))
+        XtVaSetValues(w, XmNborderWidth, 0,
+                XmNdefaultButtonShadowThickness, 0, NULL);
+    else if (XmIsToggleButton(w))
+        XtVaSetValues(w, XmNmarginHeight, 2, XmNfillOnSelect, False,
+                XmNselectColor, panelColor, XmNbottomShadowColor, edgeColor, NULL);
+}
+
 typedef struct PathBar {  
     Widget widget;
     Widget textfield;
@@ -563,6 +713,7 @@ typedef struct PathBar {
     char *path;
     int selection;
     Boolean input;
+    Boolean layingOut;
     
     int focus;
     
@@ -574,43 +725,29 @@ void PathBarSetPath(PathBar *bar, char *path);
 
 void pathbar_resize(Widget w, PathBar *p, XtPointer d)
 {
-    Dimension width, height;
-    XtVaGetValues(w, XmNwidth, &width, XmNheight, &height, NULL);
+    /* The frame owns our geometry. Managing buttons can synchronously
+     * trigger another resize, especially when the arrows appear. */
+    if (p->layingOut || !p->numSegments)
+        return;
+    p->layingOut = True;
+    Dimension width = w->core.width;
+    Dimension height = w->core.height;
     
     Dimension *segW = NEditCalloc(p->numSegments, sizeof(Dimension));
     
-    Dimension maxHeight = 0;
-    
-    /* get width/height from all widgets */
-    Dimension pathWidth = 0;
-    for(int i=0;i<p->numSegments;i++) {
-        Dimension segWidth;
-        Dimension segHeight;
-        XtVaGetValues(p->pathSegments[i], XmNwidth, &segWidth, XmNheight, &segHeight, NULL);
-        segW[i] = segWidth;
-        pathWidth += segWidth;
-        if(segHeight > maxHeight) {
-            maxHeight = segHeight;
-        }
+    unsigned int pathWidth = 0;
+    for (size_t i = 0; i < p->numSegments; i++) {
+        segW[i] = p->pathSegments[i]->core.width;
+        pathWidth += segW[i] + 2;
     }
-    Dimension tfHeight;
-    XtVaGetValues(p->textfield, XmNheight, &tfHeight, NULL);
-    if(tfHeight > maxHeight) {
-        maxHeight = tfHeight;
-    }
-    
-    Boolean arrows = False;
-    if(pathWidth + 10 > width) {
-        arrows = True;
-        pathWidth += p->lw + p->rw;
-    }
-    
+    Boolean arrows = !p->input && pathWidth + 10 > width;
+
     /* calc max visible widgets */
     int start = 0;
     if(arrows) {
         Dimension vis = p->lw+p->rw;
         for(int i=p->numSegments;i>0;i--) {
-            Dimension segWidth = segW[i-1];
+            Dimension segWidth = segW[i-1] + 2;
             if(vis + segWidth + 10 > width) {
                 start = i;
                 arrows = True;
@@ -646,8 +783,9 @@ void pathbar_resize(Widget w, PathBar *p, XtPointer d)
     
     for(int i=0;i<p->numSegments;i++) {
         if(i >= start && i < p->numSegments - leftShift && !p->input) {
-            XtVaSetValues(p->pathSegments[i], XmNx, x, XmNy, 0, XmNheight, maxHeight, NULL);
-            x += segW[i];
+            Widget segment = p->pathSegments[i];
+            XtConfigureWidget(segment, x, 0, segW[i], height, segment->core.border_width);
+            x += segW[i] + 2;
             XtManageChild(p->pathSegments[i]);
         } else {
             XtUnmanageChild(p->pathSegments[i]);
@@ -655,16 +793,12 @@ void pathbar_resize(Widget w, PathBar *p, XtPointer d)
     }
     
     if(arrows) {
-        XtVaSetValues(p->left, XmNx, 0, XmNy, 0, XmNheight, maxHeight, NULL);
-        XtVaSetValues(p->right, XmNx, x, XmNy, 0, XmNheight, maxHeight, NULL);
+        XtConfigureWidget(p->left, 0, 0, p->lw, height, p->left->core.border_width);
+        XtConfigureWidget(p->right, x, 0, p->rw, height, p->right->core.border_width);
     }
-    
     NEditFree(segW);
-    
-    Dimension rw, rh;
-    XtMakeResizeRequest(w, width, maxHeight, &rw, &rh);
-    
-    XtVaSetValues(p->textfield, XmNwidth, rw, XmNheight, rh, NULL);
+    XtConfigureWidget(p->textfield, 0, 0, width, height, p->textfield->core.border_width);
+    p->layingOut = False;
 }
 
 static void pathbarActivateTF(PathBar *p)
@@ -769,7 +903,7 @@ static void pathTextEH(Widget widget, XtPointer data, XEvent *event, Boolean *di
 
 PathBar* CreatePathBar(Widget parent, ArgList args, int n)
 {
-    PathBar *bar = NEditMalloc(sizeof(PathBar));
+    PathBar *bar = NEditCalloc(1, sizeof(PathBar));
     bar->path = NULL;
     bar->updateDir = NULL;
     bar->updateDirData = NULL;
@@ -780,6 +914,7 @@ PathBar* CreatePathBar(Widget parent, ArgList args, int n)
     
     XtSetArg(args[n], XmNmarginWidth, 0); n++;
     XtSetArg(args[n], XmNmarginHeight, 0); n++;
+    XtSetArg(args[n], XmNresizePolicy, XmRESIZE_NONE); n++;
     bar->widget = XmCreateDrawingArea(parent, "pathbar", args, n);
     XtAddCallback(
             bar->widget,
@@ -875,6 +1010,7 @@ void PathBarChangeDir(Widget w, PathBar *bar, XtPointer c)
 
 void PathBarSetPath(PathBar *bar, char *path)
 {
+    bar->layingOut = True;
     NEditFree(bar->path);
     bar->path = NEditStrdup(path);
     
@@ -941,16 +1077,33 @@ void PathBarSetPath(PathBar *bar, char *path)
         }
     }
     
+    for (int j = 0; j < bar->numSegments; j++) {
+        shade_button(bar->pathSegments[j]);
+        XtVaSetValues(bar->pathSegments[j], XmNmarginWidth, 4, NULL);
+    }
+    if (path[0] == '/' && diskIcon.image)
+        XtVaSetValues(bar->pathSegments[0], XmNlabelType, XmPIXMAP,
+                XmNlabelPixmap, diskIcon.image, NULL);
+    /* Request the natural height when rebuilding the path, never from
+     * the resize callback. The frame supplies the actual width. */
+    Dimension natural = bar->textfield->core.height;
+    for (size_t j = 0; j < bar->numSegments; j++)
+        if (bar->pathSegments[j]->core.height > natural)
+            natural = bar->pathSegments[j]->core.height;
+    if (natural != bar->widget->core.height)
+        XtVaSetValues(bar->widget, XmNheight, natural, NULL);
     bar->selection = bar->numSegments-1;
     XmToggleButtonSetState(bar->pathSegments[bar->selection], True, False);
     
     XNETextSetString(bar->textfield, path);
     XNETextSetInsertionPosition(bar->textfield, XNETextGetLastPosition(bar->textfield));
     
+    bar->layingOut = False;
     pathbar_resize(bar->widget, bar, NULL);
 }
 
 void PathBarDestroy(PathBar *pathbar) {
+    XtRemoveCallback(pathbar->widget, XmNresizeCallback, (XtCallbackProc)pathbar_resize, pathbar);
     NEditFree(pathbar->path);
     NEditFree(pathbar->pathSegments);
     NEditFree(pathbar);
@@ -980,6 +1133,15 @@ struct FileElm {
 #define SEARCH_TIMEOUT 1500
 #endif
 
+typedef struct {
+    XmRenderTable normal, bold;
+    Pixel originalBlank;
+    Pixel background, foreground, stripe;
+    Colormap colormap;
+    Pixel allocated[2];
+    int ncolors;
+} PlacesStyle;
+
 static const char *placeFolders[] = {"Desktop", "Documents", "Downloads"};
 
 struct FileDialogData {
@@ -997,12 +1159,19 @@ struct FileDialogData {
     Widget listform;
     Widget dirlist;
     Widget placesItem;
+    PlacesStyle style;
     Widget divider;
     int sidebarWidth;
+    int metadataWidth;
+    double nameFraction, sizeFraction;
     int dragOffset;
     Widget dirLabel;
     Widget fileLabel;
-    char *places[2 + XtNumber(placeFolders)];
+    Widget recentItems[XtNumber(recentPatterns)], recentTitle;
+    Widget shortcuts, addPlace, removePlace, patternLabel;
+    Widget pathFrame, filterForm, options;
+    char **places;
+    int fixedPlaces;
     int placeCount;
     Widget filelist;
     Widget filelistcontainer;
@@ -1278,30 +1447,164 @@ static char* date_str(time_t tm) {
     return str;
 }
 
-/* Keep the metadata columns visible when the listing changes width. */
-static void fit_name_column(Widget grid, Boolean places)
+static int column_pixels(Widget grid, int col)
+{
+    return XmLGridColumnWidthInPixels(XmLGridGetColumn(grid, XmCONTENT, col));
+}
+
+static int grid_width(Widget grid)
 {
     Dimension width, shadow;
     XtVaGetValues(grid, XmNwidth, &width, XmNshadowThickness, &shadow, NULL);
-    int available = width - 2 * shadow - XmLGridVSBWidth(grid) - 2;
-    for (int col = 1; col <= 2; col++)
-        available -= XmLGridColumnWidthInPixels(XmLGridGetColumn(grid, XmCONTENT, col));
-    /* Detail keeps its natural name width for long filenames. */
-    if (!places && available <= (int)XmLGridColumnWidthInPixels(
-            XmLGridGetColumn(grid, XmCONTENT, 0)))
+    return (int)width - 2 * shadow - XmLGridVSBWidth(grid) - 2;
+}
+
+/* A Name drag divides the remaining space between Size and Modified.
+ * A Size drag moves only its shared boundary with Modified. Keep the
+ * user's proportions through directory changes and temporary resizes. */
+static void fit_places_columns(FileDialogData *data, int dragged)
+{
+    Widget grid = data->grid;
+    int width = grid_width(grid);
+    if (width < 3 || !data->metadataWidth)
         return;
-    if (available < 120)
-        available = 120;
-    XtVaSetValues(grid, XmNcolumnRangeStart, 0, XmNcolumnRangeEnd, 0,
-            XmNcolumnWidth, available, XmNcolumnSizePolicy, XmCONSTANT, NULL);
+
+    /* Relax the minimums together if the pane is unusually narrow. */
+    double scale = width < 260 ? (width - 3) / 257.0 : 1.0;
+    int minName = 1 + (int)(89 * scale);
+    int minSize = 1 + (int)(64 * scale);
+    int minDate = 1 + (int)(104 * scale);
+    int name = data->nameFraction ?
+            (int)(width * data->nameFraction + 0.5) : width - data->metadataWidth;
+    if (dragged == 0)
+        name = column_pixels(grid, 0);
+    name = MAX(minName, MIN(name, width - minSize - minDate));
+    int rest = width - name;
+    int size = dragged == 1 ? column_pixels(grid, 1) :
+            (int)(rest * data->sizeFraction + 0.5);
+    size = MAX(minSize, MIN(size, rest - minDate));
+    if (dragged == 0)
+        data->nameFraction = (double)name / width;
+    if (dragged == 1)
+        data->sizeFraction = (double)size / rest;
+
+    int widths[] = {name, size, rest - size};
+    XtVaSetValues(grid, XmNlayoutFrozen, True, NULL);
+    for (int col = 0; col < 3; col++)
+        XtVaSetValues(grid, XmNcolumn, col, XmNcolumnWidth, widths[col],
+                XmNcolumnSizePolicy, XmCONSTANT, NULL);
+    XtVaSetValues(grid, XmNscrollColumn, 0, XmNlayoutFrozen, False, NULL);
 }
 
 static void grid_resized(Widget grid, XtPointer client, XtPointer call)
 {
     FileDialogData *data = client;
     XmLGridCallbackStruct *cb = call;
-    if (cb->reason == XmCR_RESIZE_GRID && data->selectedview == VIEW_PLACES)
-        fit_name_column(grid, True);
+    if (data->selectedview != VIEW_PLACES)
+        return;
+    if (cb->reason == XmCR_RESIZE_COLUMN && cb->columnType == XmCONTENT)
+        fit_places_columns(data, cb->column);
+    else if (cb->reason == XmCR_RESIZE_GRID)
+        fit_places_columns(data, -1);
+}
+
+/* One pair of fonts and one masked folder pixmap per dialog. */
+static XmRenderTable places_font(Widget w, Boolean bold)
+{
+#if (XmVersion == 2003 && XmUPDATE_LEVEL >= 3 && USE_XFT == 1) || XmVersion > 2003
+    Arg args[5];
+    XtSetArg(args[0], XmNfontType, XmFONT_IS_XFT);
+    XtSetArg(args[1], XmNfontName, "Sans");
+    XtSetArg(args[2], XmNfontStyle, bold ? "Bold" : "Regular");
+    XtSetArg(args[3], XmNfontSize, 10);
+    XtSetArg(args[4], XmNloadModel, XmLOAD_IMMEDIATE);
+    XmRendition font = XmRenditionCreate(w, XmFONTLIST_DEFAULT_TAG, args, 5);
+    if (font) {
+        XmRenderTable table = XmRenderTableAddRenditions(NULL, &font, 1, XmMERGE_NEW);
+        XmRenditionFree(font);
+        return table;
+    }
+#endif
+    return XmLRenderTableCopyDefault(w);
+}
+
+static Pixel places_color(Display *dpy, PlacesStyle *style, XColor color)
+{
+    if (!XAllocColor(dpy, style->colormap, &color))
+        return style->foreground;
+    style->allocated[style->ncolors++] = color.pixel;
+    return color.pixel;
+}
+
+static void init_places_style(FileDialogData *data)
+{
+    PlacesStyle *style = &data->style;
+    Widget grid = data->grid;
+    Display *dpy = XtDisplay(grid);
+    XtVaGetValues(data->dirlist, XmNbackground, &style->background,
+            XmNforeground, &style->foreground, XmNcolormap, &style->colormap, NULL);
+    style->normal = places_font(grid, False);
+    style->bold = places_font(grid, True);
+
+    /* Tint every other row toward the theme's text color. */
+    XColor bg = {.pixel = style->background}, fg = {.pixel = style->foreground};
+    XQueryColor(dpy, style->colormap, &bg);
+    XQueryColor(dpy, style->colormap, &fg);
+    XtVaGetValues(grid, XmNblankBackground, &style->originalBlank, NULL);
+    if (bg.red > 0xd000 && bg.green > 0xd000 && bg.blue > 0xd000 &&
+            fg.red < 0x8000 && fg.green < 0x8000 && fg.blue < 0x8000) {
+        style->background = WhitePixelOfScreen(XtScreen(grid));
+        bg.red = bg.green = bg.blue = 65535;
+    }
+    XColor blue = {.red=0x6070, .green=0x80a0, .blue=0x9fb0};
+    Pixel selection = places_color(dpy, style, blue);
+    XtVaSetValues(data->shortcuts, XmNselectBackground, selection,
+            XmNselectForeground, WhitePixelOfScreen(XtScreen(grid)), NULL);
+    bg.red = (19 * bg.red + fg.red) / 20;
+    bg.green = (19 * bg.green + fg.green) / 20;
+    bg.blue = (19 * bg.blue + fg.blue) / 20;
+    style->stripe = places_color(dpy, style, bg);
+    if (style->stripe == style->foreground)
+        style->stripe = style->background;
+
+    XtVaSetValues(grid, XmNglobalPixmapWidth, 20, XmNglobalPixmapHeight, 19,
+            XmNiconSpacing, 4, NULL);
+}
+
+static void free_places_style(FileDialogData *data)
+{
+    PlacesStyle *style = &data->style;
+    if (!style->normal)
+        return;
+    Display *dpy = XtDisplay(data->grid);
+    if (style->ncolors)
+        XFreeColors(dpy, style->colormap, style->allocated, style->ncolors, 0);
+    XmRenderTableFree(style->normal);
+    XmRenderTableFree(style->bold);
+}
+
+/* Set ranges while layout is frozen. Only content cells are affected. */
+static void style_places_rows(FileDialogData *data, int rows, int folders)
+{
+    Widget grid = data->grid;
+    PlacesStyle *style = &data->style;
+    if (!rows)
+        return;
+    XtVaSetValues(grid, XmNrowType, XmCONTENT,
+            XmNcellRenderTable, style->normal,
+            XmNcellBackground, style->background, XmNcellForeground, style->foreground,
+            XmNcellTopBorderType, XmBORDER_NONE, XmNcellBottomBorderType, XmBORDER_NONE,
+            XmNcellLeftBorderType, XmBORDER_NONE, XmNcellRightBorderType, XmBORDER_NONE,
+            XmNcellMarginTop, 2, XmNcellMarginBottom, 2,
+            XmNcellMarginLeft, 6, XmNcellMarginRight, 6, NULL);
+    if (rows > 1)
+        XtVaSetValues(grid, XmNrowRangeStart, 1, XmNrowRangeEnd, rows-1,
+                XmNrowStep, 2, XmNcellBackground, style->stripe, NULL);
+    if (folders && folderIcon.image)
+        XtVaSetValues(grid, XmNcolumn, 0, XmNrowRangeStart, 0,
+                XmNrowRangeEnd, folders-1, XmNcellType, XmICON_CELL,
+                XmNcellRenderTable, style->bold, XmNcellPixmap, folderIcon.image,
+                XmNcellPixmapMask, folderIcon.mask, NULL);
 }
 
 static void filegridwidget_add(FileDialogData *data, char *filter,
@@ -1311,6 +1614,13 @@ static void filegridwidget_add(FileDialogData *data, char *filter,
     int count = dircount + filecount;
     XtVaSetValues(grid, XmNlayoutFrozen, True, NULL);
     XmLGridAddRows(grid, XmCONTENT, 0, count);
+    if (data->selectedview == VIEW_PLACES) {
+        int visibleDirs = 0;
+        for (int i = 0; i < dircount; i++)
+            if (data->showHidden || FileName(dirs[i].path)[0] != '.')
+                visibleDirs++;
+        style_places_rows(data, count, visibleDirs);
+    }
     
     int row = 0;
     for(int i=0;i<count;i++) {
@@ -1324,9 +1634,9 @@ static void filegridwidget_add(FileDialogData *data, char *filter,
         e->isHidden = False;
         
         // name
-        char *label = e->isDirectory ? ConcatPath(name, "") : NULL;
-        XmString str = FSNameCreateLocalized(label ? label : name);
-        NEditFree(label);
+        char *fallback = e->isDirectory && !folderIcon.image ? ConcatPath(name, "") : NULL;
+        XmString str = FSNameCreateLocalized(fallback ? fallback : name);
+        NEditFree(fallback);
         XtVaSetValues(grid,
                 XmNcolumn, 0, 
                 XmNrow, row,
@@ -1387,7 +1697,21 @@ static void filegridwidget_add(FileDialogData *data, char *filter,
         NULL);
     
     XtVaSetValues(grid, XmNlayoutFrozen, False, NULL);
-    fit_name_column(grid, data->selectedview == VIEW_PLACES);
+    int size = column_pixels(grid, 1);
+    int metadata = size + column_pixels(grid, 2);
+    if (data->selectedview == VIEW_PLACES) {
+        if (!data->metadataWidth && metadata > 0) {
+            data->metadataWidth = metadata;
+            data->sizeFraction = (double)size / metadata;
+        }
+        fit_places_columns(data, -1);
+    } else {
+        /* Detail keeps its natural name width for long filenames. */
+        int available = grid_width(grid) - metadata;
+        if (available > column_pixels(grid, 0))
+            XtVaSetValues(grid, XmNcolumn, 0, XmNcolumnWidth, MAX(120, available),
+                    XmNcolumnSizePolicy, XmCONSTANT, NULL);
+    }
 }
 
 #define DIVIDER_WIDTH 9
@@ -1436,43 +1760,273 @@ static void sidebar_event(Widget w, XtPointer client, XEvent *event, Boolean *di
             sidebar_width(data, data->sidebarWidth), NULL);
 }
 
-/* The Places sidebar uses the existing directory list and stays populated
- * across directory changes. Only the grid needs rebuilding. */
-static void add_place(FileDialogData *data, const char *label, char *path)
+static void visit_folder(FileDialogData *data, const char *folder);
+
+/* Paint just the header interiors. Grid hit testing, resize handles and
+ * keyboard sorting remain owned by Microline. */
+static void draw_heading(Widget w, XtPointer client, XtPointer call)
 {
-    XmString item = XmStringCreateLocalized((char *)label);
-    XmListAddItemUnselected(data->dirlist, item, 0);
-    XmStringFree(item);
-    data->places[data->placeCount++] = path;
+    FileDialogData *data = client;
+    XmLGridCallbackStruct *cb = call;
+    if (cb->rowType != XmHEADING || data->selectedview != VIEW_PLACES ||
+            !data->style.normal ||
+            !gradient.image || cb->column < 0 || cb->column > 2)
+        return;
+    Boolean sidebar = w == data->shortcuts;
+    XRectangle rect = *cb->drawInfo->cellRect;
+    if (rect.width <= 4 || rect.height <= 4)
+        return;
+    Display *dpy = XtDisplay(w);
+    Window win = XtWindow(w);
+    GC gc = cb->drawInfo->gc;
+    XSetClipRectangles(dpy, gc, 0, 0, cb->clipRect, 1, Unsorted);
+    XSetTile(dpy, gc, gradient.image);
+    XSetTSOrigin(dpy, gc, rect.x, rect.y);
+    XSetFillStyle(dpy, gc, FillTiled);
+    XFillRectangle(dpy, win, gc, rect.x+1, rect.y+1, rect.width-2, rect.height-2);
+    XSetFillStyle(dpy, gc, FillSolid);
+    XSetTSOrigin(dpy, gc, 0, 0);
+    XSetForeground(dpy, gc, edgeColor);
+    XDrawRectangle(dpy, win, gc, rect.x, rect.y, rect.width-1, rect.height-1);
+    XSetForeground(dpy, gc, WhitePixelOfScreen(XtScreen(w)));
+    XDrawLine(dpy, win, gc, rect.x+1, rect.y+1, rect.x+rect.width-2, rect.y+1);
+    XDrawLine(dpy, win, gc, rect.x+1, rect.y+1, rect.x+1, rect.y+rect.height-2);
+    XSetClipMask(dpy, gc, None);
+    if (rect.width < 24)
+        return;
+    static char *titles[] = {"Name", "Size", "Modified"};
+    XmString title = XmStringCreateLocalized(sidebar ? "Places" : titles[cb->column]);
+    XSetForeground(dpy, gc, BlackPixelOfScreen(XtScreen(w)));
+    rect.x += 5;
+    rect.width -= 10;
+    if (!sidebar && cb->column == file_cmp_field && rect.width > 20) {
+        PlaceImage icon = file_cmp_order > 0 ? sortUp : sortDown;
+        if (icon.image)
+            XmLPixmapDraw(w, icon.image, icon.mask, 9, 5, XmALIGNMENT_RIGHT,
+                    gc, &rect, cb->clipRect);
+        rect.width -= 14;
+    }
+    XmLStringDraw(w, title, XmSTRING_DIRECTION_L_TO_R, data->style.normal,
+            sidebar ? XmALIGNMENT_CENTER : XmALIGNMENT_LEFT, gc, &rect, cb->clipRect);
+    XmStringFree(title);
 }
 
-static void setup_sidebar(FileDialogData *data)
+static void shortcut_resize(Widget w, XtPointer client, XtPointer call)
 {
-    Boolean places = data->selectedview == VIEW_PLACES;
-    Widget scroller = XtParent(data->dirlist);
-    if (places) {
-        XtVaSetValues(data->divider, XmNleftOffset,
-                sidebar_width(data, data->sidebarWidth), NULL);
-        XtManageChild(data->divider);
-        XtVaSetValues(scroller, XmNrightAttachment, XmATTACH_WIDGET,
-                XmNrightWidget, data->divider, NULL);
-    } else {
-        XtVaSetValues(scroller, XmNrightAttachment, XmATTACH_POSITION,
-                XmNrightPosition, 35, NULL);
-        XtUnmanageChild(data->divider);
-    }
-    int gap = places ? DIVIDER_WIDTH : WIDGET_SPACING;
-    XtVaSetValues(data->gridcontainer, XmNleftOffset, gap, NULL);
-    XtVaSetValues(data->fileLabel, XmNleftOffset, gap, NULL);
-    XmString left = XmStringCreateLocalized(places ? "Places" : "Directories");
-    XmString right = XmStringCreateLocalized(places ? "Folders and Files" : "Files");
-    XtVaSetValues(data->dirLabel, XmNlabelString, left, NULL);
-    XtVaSetValues(data->fileLabel, XmNlabelString, right, NULL);
-    XmStringFree(left);
-    XmStringFree(right);
-    if (!places)
+    if (call && ((XmLGridCallbackStruct *)call)->reason != XmCR_RESIZE_GRID)
         return;
+    Dimension width, shadow;
+    XtVaGetValues(w, XmNwidth, &width, XmNshadowThickness, &shadow, NULL);
+    int available = width - 2 * shadow;
+    if (available > 0)
+        XtVaSetValues(w, XmNcolumn, 0, XmNcolumnSizePolicy, XmCONSTANT,
+                XmNcolumnWidth, available, NULL);
+}
 
+static void shortcut_activate(Widget w, XtPointer client, XtPointer call)
+{
+    FileDialogData *data = client;
+    XmLGridCallbackStruct *cb = call;
+    if (cb->rowType == XmCONTENT && cb->row >= 0 && cb->row < data->placeCount)
+        visit_folder(data, data->places[cb->row]);
+}
+
+static void add_place(FileDialogData *data, const char *label, char *path)
+{
+    int row = data->placeCount++;
+    data->places[row] = path;
+    PlaceImage icon = !strcmp(path, "/") ? diskIcon : folderIcon;
+    Widget w = data->shortcuts;
+    XmLGridAddRows(w, XmCONTENT, row, 1);
+    XmString str = FSNameCreateLocalized((char *)label);
+    if (icon.image)
+        XtVaSetValues(w, XmNrow, row, XmNcellType, XmICON_CELL,
+                XmNcellPixmap, icon.image, XmNcellPixmapMask, icon.mask, NULL);
+    XtVaSetValues(w, XmNrow, row, XmNcellString, str, NULL);
+    XmStringFree(str);
+}
+
+static void free_places(FileDialogData *data)
+{
+    if (data->placeCount)
+        XmLGridDeleteRows(data->shortcuts, XmCONTENT, 0, data->placeCount);
+    while (data->placeCount)
+        NEditFree(data->places[--data->placeCount]);
+    NEditFree(data->places);
+    data->places = NULL;
+}
+
+static int place_index(FileDialogData *data, const char *path)
+{
+    if (!path)
+        return -1;
+    size_t n = strlen(path);
+    while (n > 1 && path[n-1] == '/')
+        n--;
+    for (int i = 0; i < data->placeCount; i++)
+        if (strlen(data->places[i]) == n && !strncmp(path, data->places[i], n))
+            return i;
+    return -1;
+}
+
+static FileElm *grid_entry(FileDialogData *data, int row);
+
+/* Resolve the live selection each time. Row data is freed on navigation. */
+static const char *bookmark_target(FileDialogData *data)
+{
+    int row = XmLGridGetSelectedRow(data->grid);
+    FileElm *entry = row >= 0 ? grid_entry(data, row) : NULL;
+    return entry && entry->isDirectory ? entry->path : data->currentPath;
+}
+
+static void update_add_place(FileDialogData *data)
+{
+    const char *target = bookmark_target(data);
+    XtSetSensitive(data->addPlace, target && place_index(data, target) < 0);
+}
+
+static void select_place(FileDialogData *data)
+{
+    int i = place_index(data, data->currentPath);
+    XmLGridDeselectAllRows(data->shortcuts, False);
+    if (i >= 0)
+        XmLGridSelectRow(data->shortcuts, i, False);
+    update_add_place(data);
+    XtSetSensitive(data->removePlace, i >= data->fixedPlaces);
+}
+
+/* User bookmarks are absolute paths, one per line. Keep unavailable
+ * directories (for example, unmounted network shares) in the file. */
+typedef struct {
+    char **paths;
+    int count;
+} BookmarkList;
+
+static void free_bookmarks(BookmarkList *list)
+{
+    while (list->count)
+        NEditFree(list->paths[--list->count]);
+    NEditFree(list->paths);
+    list->paths = NULL;
+}
+
+static void trim_path(char *path)
+{
+    size_t len = strlen(path);
+    while (len > 1 && path[len-1] == '/')
+        path[--len] = '\0';
+}
+
+static int read_bookmarks(const char *file, BookmarkList *list)
+{
+    FILE *in = fopen(file, "r");
+    if (!in)
+        return errno == ENOENT ? 0 : -1;
+    char *line = NULL;
+    size_t capacity = 0;
+    ssize_t len;
+    int error = 0;
+    while ((len = getline(&line, &capacity, in)) >= 0) {
+        if (len && line[len-1] == '\n')
+            line[--len] = '\0';
+        if (!len)
+            continue;
+        if (*line != '/' || memchr(line, '\0', len)) {
+            error = EINVAL;
+            break;
+        }
+        trim_path(line);
+        list->paths = NEditRealloc(list->paths, (list->count+1) * sizeof(char *));
+        list->paths[list->count++] = NEditStrdup(line);
+    }
+    if (!error && (ferror(in) || !feof(in)))
+        error = errno ? errno : EIO;
+    free(line);
+    fclose(in);
+    if (error) {
+        free_bookmarks(list);
+        errno = error;
+        return -1;
+    }
+    return 0;
+}
+
+/* Lock a stable sibling while re-reading and replacing the file. Two
+ * editors opened at different times must not overwrite each other's edits. */
+static int update_bookmarks(const char *path, Boolean add)
+{
+    if (path[0] != '/' || strchr(path, '\n'))
+        return EINVAL;
+    const char *home = GetRCFileName(XNEDIT_HOME);
+    if (!home)
+        return EIO;
+    char *lockfile = ConcatPath(home, ".places.lock");
+    char *file = ConcatPath(home, "places");
+    char *temp = ConcatPath(home, ".places.XXXXXX");
+    BookmarkList list = {0};
+    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    int error = 0;
+    int fd = open(lockfile, O_RDWR | O_CREAT, 0600);
+    if (fd < 0 || fcntl(fd, F_SETLK, &lock) < 0 || read_bookmarks(file, &list) < 0) {
+        error = errno;
+        goto done;
+    }
+    int tmp = mkstemp(temp);
+    if (tmp < 0) {
+        error = errno;
+        goto done;
+    }
+    FILE *out = fdopen(tmp, "w");
+    if (!out) {
+        error = errno;
+        close(tmp);
+    } else {
+        Boolean found = False;
+        for (int i = 0; i < list.count; i++) {
+            if (!strcmp(path, list.paths[i])) {
+                if (!add || found)
+                    continue;
+                found = True;
+            }
+            if (fprintf(out, "%s\n", list.paths[i]) < 0) {
+                error = errno ? errno : EIO;
+                break;
+            }
+        }
+        if (!error && add && !found && fprintf(out, "%s\n", path) < 0)
+            error = errno ? errno : EIO;
+        if (fclose(out) && !error)
+            error = errno;
+    }
+    if (!error && rename(temp, file))
+        error = errno;
+    if (error)
+        unlink(temp);
+done:
+    if (fd >= 0)
+        close(fd);
+    free_bookmarks(&list);
+    NEditFree(file);
+    NEditFree(temp);
+    NEditFree(lockfile);
+    return error;
+}
+
+static void populate_places(FileDialogData *data)
+{
+    BookmarkList list = {0};
+    const char *configDir = GetRCFileName(XNEDIT_HOME);
+    if (configDir) {
+        char *file = ConcatPath(configDir, "places");
+        if (read_bookmarks(file, &list) < 0)
+            fprintf(stderr, "XNEdit: cannot read %s: %s\n", file, strerror(errno));
+        NEditFree(file);
+    }
+    Widget w = data->shortcuts;
+    PlacesStyle *style = &data->style;
+    XtVaSetValues(w, XmNlayoutFrozen, True, XmNblankBackground, style->background, NULL);
+    free_places(data);
+    data->places = NEditCalloc(2 + XtNumber(placeFolders) + list.count, sizeof(char *));
     const char *home = GetHomeDir();
     add_place(data, "Home", NEditStrdup(home));
     for (size_t i = 0; i < XtNumber(placeFolders); i++) {
@@ -1484,12 +2038,106 @@ static void setup_sidebar(FileDialogData *data)
             NEditFree(path);
     }
     add_place(data, "File System", NEditStrdup("/"));
+    data->fixedPlaces = data->placeCount;
+    for (int i = 0; i < list.count; i++) {
+        char *path = list.paths[i];
+        Boolean builtin = False;
+        for (int j = 0; j < data->fixedPlaces; j++)
+            if (!strcmp(path, data->places[j]))
+                builtin = True;
+        if (!builtin)
+            add_place(data, FileName(path), NEditStrdup(path));
+    }
+    free_bookmarks(&list);
+    XtVaSetValues(w, XmNrowType, XmCONTENT, XmNcellAlignment, XmALIGNMENT_LEFT,
+            XmNcellRenderTable, style->normal,
+            XmNcellBackground, style->background, XmNcellForeground, style->foreground,
+            XmNcellTopBorderType, XmBORDER_NONE, XmNcellBottomBorderType, XmBORDER_NONE,
+            XmNcellLeftBorderType, XmBORDER_NONE, XmNcellRightBorderType, XmBORDER_NONE,
+            XmNcellMarginTop, 2, XmNcellMarginBottom, 2, XmNcellMarginLeft, 3, NULL);
+    /* Separate the two groups without adding a selectable spacer row. */
+    if (data->placeCount > data->fixedPlaces)
+        XtVaSetValues(w, XmNrowType, XmCONTENT, XmNrow, data->fixedPlaces - 1,
+                XmNcellBottomBorderType, XmBORDER_LINE,
+                XmNcellBottomBorderColor, edgeColor, XmNcellMarginBottom, 5, NULL);
+    shortcut_resize(w, data, NULL);
+    XtVaSetValues(w, XmNlayoutFrozen, False, NULL);
+    select_place(data);
 }
 
-static void free_places(FileDialogData *data)
+/* Only change the shortcut list. Never create or remove a directory. */
+static void edit_place(Widget w, XtPointer client, XtPointer call)
 {
-    while (data->placeCount)
-        NEditFree(data->places[--data->placeCount]);
+    FileDialogData *data = client;
+    Boolean add = w == data->addPlace;
+    const char *target = add ? bookmark_target(data) : data->currentPath;
+    int index = place_index(data, target);
+    if (!target || (add ? index >= 0 : index < data->fixedPlaces))
+        return;
+    char *path = NEditStrdup(target);
+    trim_path(path);
+    int error = update_bookmarks(path, add);
+    NEditFree(path);
+    if (error) {
+        DialogF(DF_ERR, data->shell, 1, "Places",
+                "Could not update the places file: %s", "OK", strerror(error));
+        return;
+    }
+    populate_places(data);
+}
+
+static void setup_sidebar(FileDialogData *data)
+{
+    Boolean places = data->selectedview == VIEW_PLACES;
+    Widget scroller = XtParent(data->dirlist);
+    /* Leave the first folder unselected until the user chooses it. */
+    XtVaSetValues(data->grid, XmNautoSelect, !places, NULL);
+    /* Reuse one field so changing views preserves the user's pattern. */
+    XtVaSetValues(data->filterForm,
+            XmNtopAttachment, places ? XmATTACH_NONE : XmATTACH_WIDGET,
+            XmNtopWidget, data->pathFrame, XmNtopOffset, WIDGET_SPACING,
+            XmNbottomAttachment, places ? XmATTACH_WIDGET : XmATTACH_NONE,
+            XmNbottomWidget, data->options, NULL);
+    XtVaSetValues(data->listform,
+            XmNtopWidget, places ? data->pathFrame : data->filterForm,
+            XmNbottomWidget, places ? data->filterForm : data->options, NULL);
+    XtVaSetValues(data->patternLabel, XmNleftOffset, places ? 84 : 0, NULL);
+    if (places) {
+        if (!data->style.normal)
+            init_places_style(data);
+        XtUnmanageChild(scroller);
+        XtUnmanageChild(data->dirLabel);
+        XtUnmanageChild(data->fileLabel);
+        XtVaSetValues(data->divider, XmNleftOffset,
+                sidebar_width(data, data->sidebarWidth), NULL);
+        XtManageChild(data->divider);
+        XtVaSetValues(data->gridcontainer, XmNleftWidget, data->divider,
+                XmNleftOffset, 0, XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 0, NULL);
+        XtManageChild(data->shortcuts);
+        XtManageChild(data->addPlace);
+        XtManageChild(data->removePlace);
+        populate_places(data);
+    } else {
+        XtUnmanageChild(data->shortcuts);
+        XtUnmanageChild(data->divider);
+        XtUnmanageChild(data->addPlace);
+        XtUnmanageChild(data->removePlace);
+        XtManageChild(data->dirLabel);
+        XtManageChild(data->fileLabel);
+        XtManageChild(scroller);
+        XtVaSetValues(data->gridcontainer, XmNleftWidget, data->dirlist,
+                XmNleftOffset, WIDGET_SPACING, XmNtopAttachment, XmATTACH_WIDGET,
+                XmNtopWidget, data->dirLabel, XmNtopOffset, WIDGET_SPACING, NULL);
+    }
+    if (data->style.normal) {
+        XtVaSetValues(data->grid, XmNblankBackground,
+                places ? data->style.background : data->style.originalBlank,
+                XmNrowType, XmHEADING, XmNrow, 0,
+                XmNrowSizePolicy, places ? XmCONSTANT : XmVARIABLE,
+                XmNrowHeight, places ? 29 : 1, NULL);
+        XtVaSetValues(data->shortcuts, XmNrowType, XmHEADING, XmNrow, 0,
+                XmNrowSizePolicy, XmCONSTANT, XmNrowHeight, 29, NULL);
+    }
 }
 
 static void filedialog_update_grid(
@@ -1510,10 +2158,7 @@ static void filedialog_update_grid(
         filelistwidget_add(data->dirlist, data->showHidden, "*", dirs, dircount);
         dircount = 0;
     } else {
-        XmListDeselectAllItems(data->dirlist);
-        for (int i = 0; i < data->placeCount; i++)
-            if (data->currentPath && !strcmp(data->currentPath, data->places[i]))
-                XmListSelectPos(data->dirlist, i+1, False);
+        select_place(data);
     }
     filegridwidget_add(data, filterStr,
             dirs, dircount, files, filecount, maxnamelen);
@@ -1649,7 +2294,9 @@ static void filedialog_update_dir(FileDialogData *data, char *path)
     if(path) {
         struct stat s;
         int r = stat(path, &s);
-        if((!r && !S_ISDIR(s.st_mode)) || (r && errno == ENOENT && data->type == FILEDIALOG_SAVE)) {
+        /* A refresh must never accept a vanished directory as a save name. */
+        if (path != data->currentPath && ((!r && !S_ISDIR(s.st_mode)) ||
+                (r && errno == ENOENT && data->type == FILEDIALOG_SAVE))) {
             // open file
             NEditFree(data->selectedPath);
             data->selectedPath = NEditStrdup(path);
@@ -1828,6 +2475,8 @@ static const char* get_path_from_list(FileElm *ls, int numelm, int index) {
 
 void grid_select(Widget w, FileDialogData *data, XmLGridCallbackStruct *cb) {
     set_path_from_row(data, cb->row);
+    if (data->selectedview == VIEW_PLACES)
+        update_add_place(data);
 }
 
 static void visit_folder(FileDialogData *data, const char *folder)
@@ -1965,11 +2614,6 @@ void grid_header_clicked(Widget w, FileDialogData *data, XmLGridCallbackStruct *
 
 void dirlist_activate(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 {
-    if (data->selectedview == VIEW_PLACES) {
-        if (cb->item_position > 0 && cb->item_position <= data->placeCount)
-            visit_folder(data, data->places[cb->item_position-1]);
-        return;
-    }
     const char *p = get_path_from_list(data->dirs, data->dircount, cb->item_position-1);
     char *path = set_selected_path(data, p);
     if(path) {
@@ -1981,10 +2625,6 @@ void dirlist_activate(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 
 void dirlist_select(Widget w, FileDialogData *data, XmListCallbackStruct *cb)
 {
-    if (data->selectedview == VIEW_PLACES) {
-        dirlist_activate(w, data, cb);
-        return;
-    }
     const char *p = get_path_from_list(data->dirs, data->dircount, cb->item_position-1);
     if(set_selected_path(data, p)) {
         data->selIsDir = TRUE;
@@ -2214,9 +2854,115 @@ static void filedialog_select_iofilter(
     }
 }
 
+/* Keep a bounded history for this editor process. */
+static void remember_pattern(const char *pattern)
+{
+    if (!pattern || !*pattern || !strcmp(pattern, "*"))
+        return;
+    size_t i = 0;
+    while (i < XtNumber(recentPatterns) && recentPatterns[i] &&
+            strcmp(pattern, recentPatterns[i]))
+        i++;
+    if (i == XtNumber(recentPatterns))
+        i--;
+    NEditFree(recentPatterns[i]);
+    memmove(recentPatterns + 1, recentPatterns, i * sizeof(char *));
+    recentPatterns[0] = NEditStrdup(pattern);
+}
+
 static void filedialog_filter(Widget w, FileDialogData *data, XtPointer c)
 {
-    filedialog_update_dir(data, NULL);
+    char *pattern = XNETextGetString(data->filter);
+    remember_pattern(pattern);
+    /* Explicit Filter also picks up files created since the dialog opened. */
+    filedialog_update_dir(data, data->currentPath);
+    /* Folders remain available for navigation, but can fill the viewport. */
+    if (data->selectedview == VIEW_PLACES && pattern && *pattern && strcmp(pattern, "*")) {
+        int firstFile = 0;
+        for (int i = 0; i < data->dircount; i++)
+            if (!data->dirs[i].isHidden)
+                firstFile++;
+        for (int i = 0; i < data->filecount; i++) {
+            if (!data->files[i].isHidden) {
+                if (!XmLGridRowIsVisible(data->grid, firstFile))
+                    XtVaSetValues(data->grid, XmNscrollRow, firstFile, NULL);
+                break;
+            }
+        }
+    }
+    XtFree(pattern);
+}
+
+static void menu_colors(Widget w)
+{
+    XtVaSetValues(w, XmNbackground, panelColor,
+            XmNforeground, BlackPixelOfScreen(XtScreen(w)),
+            XmNtopShadowColor, WhitePixelOfScreen(XtScreen(w)),
+            XmNbottomShadowColor, edgeColor, NULL);
+}
+
+static void choose_pattern(Widget w, XtPointer client, XtPointer call)
+{
+    FileDialogData *data = client;
+    char *pattern = NULL;
+    XtVaGetValues(w, XmNuserData, &pattern, NULL);
+    if (pattern) {
+        XNETextSetString(data->filter, pattern);
+        XNETextSetInsertionPosition(data->filter, XNETextGetLastPosition(data->filter));
+        filedialog_filter(w, data, call);
+    }
+}
+
+static void show_patterns(Widget w, XtPointer client, XtPointer call)
+{
+    FileDialogData *data = client;
+    if (recentPatterns[0])
+        XtManageChild(data->recentTitle);
+    for (size_t i = 0; i < XtNumber(recentPatterns); i++) {
+        Widget item = data->recentItems[i];
+        if (!recentPatterns[i]) {
+            XtUnmanageChild(item);
+            continue;
+        }
+        XmString label = XmStringCreateLocalized(recentPatterns[i]);
+        XtVaSetValues(item, XmNlabelString, label, XmNuserData, recentPatterns[i], NULL);
+        XmStringFree(label);
+        XtManageChild(item);
+    }
+}
+
+static Widget pattern_menu(Widget parent, FileDialogData *data)
+{
+    Widget bar = XmCreateMenuBar(parent, "patterns", NULL, 0);
+    XtVaSetValues(bar, XmNmarginWidth, 0, XmNmarginHeight, 0,
+            XmNshadowThickness, 1, XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM, NULL);
+    menu_colors(bar);
+    Widget menu = XmCreatePulldownMenu(bar, "patternMenu", NULL, 0);
+    menu_colors(menu);
+    Widget cascade = XtVaCreateManagedWidget("Patterns", xmCascadeButtonWidgetClass,
+            bar, XmNsubMenuId, menu, XmNshadowThickness, 1, NULL);
+    menu_colors(cascade);
+    XtAddCallback(cascade, XmNcascadingCallback, show_patterns, data);
+    data->recentTitle = XmCreateLabel(menu, "Recent", NULL, 0);
+    menu_colors(data->recentTitle);
+    for (size_t i = 0; i < XtNumber(recentPatterns); i++) {
+        Widget item = XmCreatePushButton(menu, "recentPattern", NULL, 0);
+        menu_colors(item);
+        data->recentItems[i] = item;
+        XtAddCallback(item, XmNactivateCallback, choose_pattern, data);
+    }
+    Widget title = XtVaCreateManagedWidget("Common", xmLabelWidgetClass, menu, NULL);
+    menu_colors(title);
+    for (size_t i = 0; i < XtNumber(commonPatterns); i++) {
+        XmString label = XmStringCreateLocalized((char *)commonPatterns[i]);
+        Widget item = XtVaCreateManagedWidget("pattern", xmPushButtonWidgetClass,
+                menu, XmNlabelString, label, XmNuserData, commonPatterns[i], NULL);
+        XmStringFree(label);
+        menu_colors(item);
+        XtAddCallback(item, XmNactivateCallback, choose_pattern, data);
+    }
+    return bar;
 }
 
 static void unselect_view(FileDialogData *data)
@@ -2232,7 +2978,6 @@ static void unselect_view(FileDialogData *data)
         case VIEW_DETAIL: {
             XtUnmanageChild(data->listform);
             if (data->selectedview == VIEW_PLACES) {
-                XmListDeleteAllItems(data->dirlist);
                 free_places(data);
             }
             XtUnmanageChild(data->gridcontainer);
@@ -2431,6 +3176,12 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtSetArg(args[n],  XmNautoUnmanage, False); n++;
     Widget form = XmCreateForm(dialog, "form", args, n);
     
+    panelColor = dialog_color(form, "#ebe9e5", form->core.background_pixel);
+    edgeColor = dialog_color(form, "#ccc8bf", form->core.background_pixel);
+    bevelColor = dialog_color(form, "#e5e4df", panelColor);
+    highlightColor = dialog_color(form, "#617f9e", BlackPixelOfScreen(XtScreen(form)));
+    XtVaSetValues(form, XmNbackground, panelColor, NULL);
+
     /* upper part of the gui */
      
     n = 0;
@@ -2467,6 +3218,10 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     Widget mitem2 = XmCreatePushButton(menu, "menuitem", args, 1);
     XtSetArg(args[0], XmNlabelString, v3);
     data.placesItem = XmCreatePushButton(menu, "menuitem", args, 1);
+    menu_colors(menu);
+    menu_colors(mitem1);
+    menu_colors(mitem2);
+    menu_colors(data.placesItem);
     XtManageChild(mitem1);
 #ifdef FSB_ENABLE_DETAIL
     XtManageChild(mitem2);
@@ -2540,6 +3295,8 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
         XtVaSetValues(newFolder, XmNlabelPixmap, newFolderIcon16, NULL);
     }
     
+    load_places_art(form);
+    shade_button(newFolder);
     // pathbar
     n = 0;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
@@ -2550,92 +3307,27 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
     XtSetArg(args[n], XmNrightWidget, viewframe); n++;
     XtSetArg(args[n], XmNrightOffset, WIDGET_SPACING); n++;
-    XtSetArg(args[n], XmNshadowType, XmSHADOW_IN); n++;
+    XtSetArg(args[n], XmNshadowThickness, 0); n++;
     Widget pathBarFrame = XmCreateFrame(form, "pathbar_frame", args, n);
     XtManageChild(pathBarFrame);
     data.pathBar = CreatePathBar(pathBarFrame, args, 0);
     data.pathBar->updateDir = (updatedir_callback)filedialog_update_dir;
     data.pathBar->updateDirData = &data;
+    XtVaSetValues(data.pathBar->widget, XmNbackground, form->core.background_pixel, NULL);
     XtManageChild(data.pathBar->widget);
-    
-    n = 0;
-    str = XmStringCreateLocalized("Filter");
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftOffset, WINDOW_SPACING); n++;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, pathBarFrame); n++;
-    XtSetArg(args[n], XmNtopOffset, WIDGET_SPACING); n++;
-    XtSetArg(args[n], XmNlabelString, str); n++;
-    Widget filterLabel = XmCreateLabel(form, "label", args, n);
-    XtManageChild(filterLabel);
-    XmStringFree(str);
-    
-    n = 0;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftOffset, WINDOW_SPACING); n++;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, filterLabel); n++;
-    XtSetArg(args[n], XmNtopOffset, WIDGET_SPACING); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNrightOffset, WINDOW_SPACING); n++;
-    Widget filterform = XmCreateForm(form, "filterform", args, n);
-    XtManageChild(filterform);
-    
-    n = 0;
-    str = XmStringCreateSimple("Show hidden files");
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNlabelString, str); n++;
-    XtSetArg(args[n], XmNset, showHiddenValue); n++;
-    Widget showHidden = XmCreateToggleButton(filterform, "showHidden", args, n);
-    XtManageChild(showHidden);
-    XmStringFree(str);
-    XtAddCallback(showHidden, XmNvalueChangedCallback,
-                 (XtCallbackProc)filedialog_setshowhidden, &data);
-    data.showHidden = showHiddenValue;
-    
-    n = 0;
-    str = XmStringCreateLocalized("Filter");
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNlabelString, str); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNrightWidget, showHidden); n++;
-    Widget filterButton = XmCreatePushButton(filterform, "filedialog_filter", args, n);
-    XtManageChild(filterButton);
-    XmStringFree(str);
-    XtAddCallback(filterButton, XmNactivateCallback,
-                 (XtCallbackProc)filedialog_filter, &data);
-    
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNrightWidget, filterButton); n++;
-    XtSetArg(args[n], XmNrightOffset, WIDGET_SPACING); n++;
-    data.filter = XNECreateText(filterform, "filedialog_filter_textfield", args, n);
-    XtManageChild(data.filter);
-    XtAddCallback(data.filter, XmNactivateCallback,
-                 (XtCallbackProc)filedialog_filter, &data);
-    if(LastFilter) {
-        XNETextSetString(data.filter, LastFilter);
-        XtFree(LastFilter);
-        LastFilter = NULL;
-    } else {
-        XNETextSetString(data.filter, "*");
-    }
     
     /* lower part */
     n = 0;
     str = XmStringCreateLocalized(type == FILEDIALOG_OPEN ? "Open" : "Save");
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNbottomOffset, WINDOW_SPACING); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftOffset, WINDOW_SPACING); n++;
+    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNrightOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNtopOffset, WIDGET_SPACING * 2); n++;
     XtSetArg(args[n], XmNlabelString, str); n++;
+    XtSetArg(args[n], XmNwidth, 85); n++;
+    XtSetArg(args[n], XmNheight, 32); n++;
+    XtSetArg(args[n], XmNrecomputeSize, False); n++;
     data.okBtn = XmCreatePushButton(form, "filedialog_open", args, n);
     XtManageChild(data.okBtn);
     XmStringFree(str);
@@ -2647,22 +3339,30 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNbottomOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNlabelString, str); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNrightOffset, WINDOW_SPACING); n++;
+    XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
+    XtSetArg(args[n], XmNrightWidget, data.okBtn); n++;
+    XtSetArg(args[n], XmNrightOffset, WIDGET_SPACING); n++;
+    XtSetArg(args[n], XmNwidth, 85); n++;
+    XtSetArg(args[n], XmNheight, 32); n++;
+    XtSetArg(args[n], XmNrecomputeSize, False); n++;
     Widget cancelBtn = XmCreatePushButton(form, "filedialog_cancel", args, n);
     XtManageChild(cancelBtn);
+    shade_button(data.okBtn);
+    shade_button(cancelBtn);
     XmStringFree(str);
     XtAddCallback(cancelBtn, XmNactivateCallback,
                  (XtCallbackProc)filedialog_cancel, &data);
     
-    XtVaSetValues(form, XmNdefaultButton, data.okBtn, XmNcancelButton, cancelBtn, NULL);
+    /* The fields, lists and grid handle Return themselves. A form default
+     * also makes Motif redraw an extra frame whenever focus moves. */
+    XtVaSetValues(form, XmNcancelButton, cancelBtn, NULL);
     
     n = 0;
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_WIDGET); n++;
     XtSetArg(args[n], XmNbottomWidget, data.okBtn); n++;
     XtSetArg(args[n], XmNbottomOffset, WIDGET_SPACING); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftOffset, 1); n++;
+    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNrightOffset, 1); n++;
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNrightOffset, 1); n++;
     Widget separator = XmCreateSeparator(form, "ofd_separator", args, n);
@@ -2892,6 +3592,67 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
         
     }
     
+    /* One compact row below the listing. */
+    Widget filterform = XtVaCreateManagedWidget("filterform", xmFormWidgetClass, form,
+            XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget, enc,
+            XmNbottomOffset, WIDGET_SPACING, XmNleftAttachment, XmATTACH_FORM,
+            XmNleftOffset, WINDOW_SPACING, XmNrightAttachment, XmATTACH_FORM,
+            XmNrightOffset, WINDOW_SPACING, NULL);
+    data.addPlace = XtVaCreateWidget("+", xmPushButtonWidgetClass, filterform,
+            XmNleftAttachment, XmATTACH_FORM, XmNtopAttachment, XmATTACH_FORM,
+            XmNwidth, 32, XmNheight, 32, XmNrecomputeSize, False, NULL);
+    data.removePlace = XtVaCreateWidget("-", xmPushButtonWidgetClass, filterform,
+            XmNleftAttachment, XmATTACH_WIDGET, XmNleftWidget, data.addPlace,
+            XmNleftOffset, 4, XmNtopAttachment, XmATTACH_FORM,
+            XmNwidth, 32, XmNheight, 32, XmNrecomputeSize, False, NULL);
+    if (plusIcon.image)
+        XtVaSetValues(data.addPlace, XmNlabelType, XmPIXMAP, XmNlabelPixmap, plusIcon.image, NULL);
+    if (minusIcon.image)
+        XtVaSetValues(data.removePlace, XmNlabelType, XmPIXMAP, XmNlabelPixmap, minusIcon.image, NULL);
+    shade_button(data.addPlace);
+    shade_button(data.removePlace);
+    XtAddCallback(data.addPlace, XmNactivateCallback, edit_place, &data);
+    XtAddCallback(data.removePlace, XmNactivateCallback, edit_place, &data);
+
+    /* Keep visual order and keyboard traversal in sync. The entry stretches
+     * between the label on the left and the two actions on the right. */
+    str = XmStringCreateLocalized("Filter");
+    Widget patternLabel = XtVaCreateManagedWidget("patternLabel", xmLabelWidgetClass,
+            filterform, XmNlabelString, str, XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM, XmNleftAttachment, XmATTACH_FORM,
+            XmNleftOffset, 84, NULL);
+    n = 0;
+    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
+    data.patternLabel = patternLabel;
+    XtSetArg(args[n], XmNleftWidget, patternLabel); n++;
+    XtSetArg(args[n], XmNleftOffset, WIDGET_SPACING); n++;
+    XtSetArg(args[n], XmNhighlightThickness, 1); n++;
+    data.filter = XNECreateText(filterform, "filedialog_filter_textfield", args, n);
+    XmStringFree(str);
+    Widget filterButton = pattern_menu(filterform, &data);
+
+    str = XmStringCreateLocalized("show hidden");
+    Widget showHidden = XtVaCreateManagedWidget("showHidden", xmToggleButtonWidgetClass,
+            filterform, XmNlabelString, str, XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_FORM,
+            XmNset, showHiddenValue, NULL);
+    XmStringFree(str);
+    XtAddCallback(showHidden, XmNvalueChangedCallback,
+            (XtCallbackProc)filedialog_setshowhidden, &data);
+    data.showHidden = showHiddenValue;
+    XtVaSetValues(filterButton, XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, showHidden, XmNrightOffset, WIDGET_SPACING, NULL);
+    XtVaSetValues(data.filter, XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, filterButton, XmNrightOffset, WIDGET_SPACING, NULL);
+    XtManageChild(filterButton);
+    XtManageChild(data.filter);
+    XtAddCallback(data.filter, XmNactivateCallback, (XtCallbackProc)filedialog_filter, &data);
+    XNETextSetString(data.filter, LastFilter ? LastFilter : "*");
+    XtFree(LastFilter);
+    LastFilter = NULL;
+
     /* middle */
     data.selectedview = LastView;
     
@@ -2899,11 +3660,11 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     n = 0;
     XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, filterform); n++;
+    XtSetArg(args[n], XmNtopWidget, pathBarFrame); n++;
     XtSetArg(args[n], XmNtopOffset, WIDGET_SPACING); n++;
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, enc); n++;
+    XtSetArg(args[n], XmNbottomWidget, filterform); n++;
     XtSetArg(args[n], XmNleftOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNrightOffset, WINDOW_SPACING); n++;
     XtSetArg(args[n], XmNbottomOffset, WIDGET_SPACING); n++;
@@ -3064,6 +3825,42 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     XtManageChild(lsFileLabel);
     XmStringFree(str);
     
+    data.shortcuts = XtVaCreateWidget("shortcuts", xmlGridWidgetClass, data.listform,
+            XmNtopAttachment, XmATTACH_FORM, XmNbottomAttachment, XmATTACH_FORM,
+            XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, data.divider, XmNcolumns, 1, XmNheadingRows, 1,
+            XmNsimpleHeadings, "Places", XmNhorizontalSizePolicy, XmCONSTANT,
+            XmNautoSelect, False, XmNsingleClickActivation, True, XmNiconSpacing, 4,
+            NULL);
+    XtAddCallback(data.shortcuts, XmNactivateCallback, shortcut_activate, &data);
+    XtAddCallback(data.shortcuts, XmNresizeCallback, shortcut_resize, &data);
+    XtAddCallback(data.shortcuts, XmNcellDrawCallback, draw_heading, &data);
+    XtAddCallback(data.grid, XmNcellDrawCallback, draw_heading, &data);
+    decorate_dialog(form);
+    mark_sliders(data.grid);
+    mark_sliders(data.shortcuts);
+    mark_sliders(XtParent(data.dirlist));
+    mark_sliders(XtParent(data.filelist));
+    Widget fields[] = {data.filter, data.name, data.pathBar->textfield};
+    for (size_t i = 0; i < XtNumber(fields); i++)
+        if (fields[i])
+            XtVaSetValues(fields[i], XmNtopShadowColor, bevelColor,
+                    XmNbottomShadowColor, edgeColor, XmNshadowThickness, 1,
+                    XmNbackground, WhitePixelOfScreen(XtScreen(form)),
+                    XmNforeground, BlackPixelOfScreen(XtScreen(form)),
+                    XmNhighlightColor, highlightColor, NULL);
+    menu_colors(view);
+    menu_colors(XmOptionButtonGadget(view));
+    XtVaSetValues(XmOptionButtonGadget(view), XmNshadowThickness, 1,
+            XmNtopShadowColor, WhitePixelOfScreen(XtScreen(form)),
+            XmNbottomShadowColor, edgeColor, NULL);
+    XtVaSetValues(data.shortcuts, XmNshadowThickness, 1, XmNtopShadowColor, edgeColor,
+            XmNbottomShadowColor, edgeColor, NULL);
+    XtVaSetValues(data.grid, XmNshadowThickness, 1, XmNtopShadowColor, edgeColor,
+            XmNbottomShadowColor, edgeColor, NULL);
+    data.pathFrame = pathBarFrame;
+    data.filterForm = filterform;
+    data.options = enc;
     data.dirLabel = lsDirLabel;
     data.fileLabel = lsFileLabel;
     setup_sidebar(&data);
@@ -3201,6 +3998,7 @@ int FileDialog(Widget parent, char *promptString, FileSelection *file, int type,
     }
    
     free_places(&data);
+    free_places_style(&data);
     filedialog_cleanup_filedata(&data);
     PathBarDestroy(data.pathBar);
     NEditFree(data.currentPath);
