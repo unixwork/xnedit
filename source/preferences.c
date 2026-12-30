@@ -5681,8 +5681,9 @@ static char *createExtString(char **extensions, int nExtensions)
     for (e=0; e<nExtensions; e++)
         length += strlen(extensions[e]) + 1;
     outStr = outPtr = (char*)NEditMalloc(length);
+    char *OutPtrStart = outPtr;
     for (e=0; e<nExtensions; e++) {
-        strncpy(outPtr, extensions[e], length-1);
+        strncpy(outPtr, extensions[e], length-1-(outPtr-OutPtrStart));
         outPtr += strlen(extensions[e]);
         *outPtr++ = ' ';
     }
@@ -5709,7 +5710,7 @@ static char **readExtensionList(char **inPtr, int *nExtensions)
         (*inPtr)++;
         len = *inPtr - strStart;
         extensionList[i] = (char*)NEditMalloc(len + 1);
-        strncpy(extensionList[i], strStart, len-1);
+        strncpy(extensionList[i], strStart, len);
         extensionList[i][len] = '\0';
     }
     *nExtensions = i;
@@ -6274,7 +6275,7 @@ int ParseError(Widget toDialog, const char *stringStart, const char *stoppedAt,
     }
     len = stoppedAt - c + (*stoppedAt == '\0' ? 0 : 1);
     errorLine = (char*)NEditMalloc(len+4);
-    strncpy(errorLine, c, len-1);
+    strncpy(errorLine, c, len+3);
     errorLine[len++] = '<';
     errorLine[len++] = '=';
     errorLine[len++] = '=';
@@ -6552,11 +6553,11 @@ static void spliceString(char **intoString, const char *insertString, const char
     if (atExpr != NULL && SearchString(*intoString, atExpr,
         SEARCH_FORWARD, SEARCH_REGEX, False, 0, &beginPos, &endPos,
         NULL, NULL, NULL)) {
-    strncpy(newString, *intoString, beginPos-1);
-        strncpy(&newString[beginPos], insertString, insertLen-1);
+    strncpy(newString, *intoString, beginPos);
+    strncpy(&newString[beginPos], insertString, insertLen);
     newString[beginPos+insertLen] = '\n';
     strncpy(&newString[beginPos+insertLen+1],
-        &((*intoString)[beginPos]), intoLen - beginPos-1);
+        &((*intoString)[beginPos]), intoLen - beginPos);
     } else {
     strncpy(newString, *intoString, intoLen-1);
     newString[intoLen] = '\n';
