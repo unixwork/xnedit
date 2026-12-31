@@ -9750,12 +9750,19 @@ void MiscSettingsDialog(WindowInfo *window) {
             NULL);
     XmStringFree(s1);
     
+#ifdef FSB_ENABLE_PLACES
+    XmString fdViewItems[3];
+#else
     XmString fdViewItems[2];
+#endif
     fdViewItems[0] = XmStringCreateLocalized("List");
     fdViewItems[1] = XmStringCreateLocalized("Detail");
+#ifdef FSB_ENABLE_PLACES
+    fdViewItems[2] = XmStringCreateLocalized("Places");
+#endif
     ac = 0;
     XtSetArg(args[ac], XmNitems, fdViewItems); ac++;
-    XtSetArg(args[ac], XmNitemCount, 2); ac++;
+    XtSetArg(args[ac], XmNitemCount, XtNumber(fdViewItems)); ac++;
     XtSetArg(args[ac], XmNcolumns, 12); ac++;
     XtSetArg(args[ac], XmNtopAttachment, XmATTACH_WIDGET); ac++;
     XtSetArg(args[ac], XmNtopWidget, header1); ac++;
@@ -9765,6 +9772,9 @@ void MiscSettingsDialog(WindowInfo *window) {
     XtManageChild(md.fdDefaultView);
     XmStringFree(fdViewItems[0]);
     XmStringFree(fdViewItems[1]);
+#ifdef FSB_ENABLE_PLACES
+    XmStringFree(fdViewItems[2]);
+#endif
     
     s1 = XmStringCreateLocalized("Default View");
     XtVaCreateManagedWidget("miscLabel", xmLabelWidgetClass, md.form,
@@ -10452,6 +10462,9 @@ void MiscSettingsDialog(WindowInfo *window) {
     // init data
     XmString fsbView = NULL;
     switch(PrefData.fsbView) {
+#ifndef FSB_ENABLE_PLACES
+        case 3: /* Preference saved by a Places-enabled build. */
+#endif
         case 1: {
             fsbView = XmStringCreateSimple("List");
             break;
@@ -10460,6 +10473,12 @@ void MiscSettingsDialog(WindowInfo *window) {
             fsbView = XmStringCreateSimple("Detail");
             break;
         }
+#ifdef FSB_ENABLE_PLACES
+        case 3: {
+            fsbView = XmStringCreateSimple("Places");
+            break;
+        }
+#endif
     }
     if(fsbView) {
         XmComboBoxSelectItem(md.fdDefaultView, fsbView);
