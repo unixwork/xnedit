@@ -10,6 +10,21 @@ OBJS = DialogF.o getfiles.o printUtils.o misc.o fileUtils.o textfield.o \
 
 all: libNUtil.a
 
+# Use make linux FSB_ENABLE_PLACES=0 for the two original views only.
+ifneq ($(FSB_ENABLE_PLACES),0)
+OBJS += filedialog_places.o
+filedialog.o filedialog_places.o: CFLAGS += -DFSB_ENABLE_PLACES
+filedialog.o: filedialog_places.h
+filedialog_places.o: filedialog_places.c filedialog_places.h filedialog_internal.h filedialog.h fileD-pixmaps.xpm
+endif
+
+# Force a fresh archive when changing views between builds.
+view_config = .fsb-places-$(if $(filter 0,$(FSB_ENABLE_PLACES)),0,1)
+filedialog.o: $(view_config)
+$(view_config):
+	rm -f .fsb-places-0 .fsb-places-1 libNUtil.a
+	touch $@
+
 libNUtil.a: $(OBJS)
 	$(AR) $(ARFLAGS) libNUtil.a $(OBJS)
 
@@ -17,7 +32,7 @@ printUtils.o: printUtils.c
 	$(CC) -c $(CFLAGS) $(PRINTFLAGS) -o $@ printUtils.c
 
 clean:
-	rm -f $(OBJS) libNUtil.a
+	rm -f $(OBJS) filedialog_places.o .fsb-places-0 .fsb-places-1 libNUtil.a
 
 # Get the dependencies for all objects
 include Makefile.dependencies

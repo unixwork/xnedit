@@ -17,6 +17,11 @@ XMLLIB = ../Microline/XmL/libXmL.a
 
 all: xnedit xnc
 
+ifneq ($(FSB_ENABLE_PLACES),0)
+preferences.o: CFLAGS += -DFSB_ENABLE_PLACES
+endif
+preferences.o: ../util/libNUtil.a
+
 # Note there is no depedency for linkdate.c/o.  This is intentional,
 # we only want natural rebuilds to regenerate the link date.
 xnedit: $(OBJS) ../util/libNUtil.a $(XMLLIB) $(XLTLIB)
