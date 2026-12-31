@@ -1188,7 +1188,7 @@ static char* size_str(FileElm *f) {
     if(f->isDirectory) {
         str[0] = '\0';
     } else if(size < 0x400) {
-        snprintf(str, 16, "%d bytes", (int)size);
+        snprintf(str, 15, "%d bytes", (int)size);
     } else if(size < 0x100000) {
         float s = (float)size/0x400;
         int diff = (s*100 - (int)s*100);
@@ -1198,9 +1198,9 @@ static char* size_str(FileElm *f) {
         }
         if(size < 0x2800 && diff != 0) {
             // size < 10 KiB
-            snprintf(str, 16, "%.1f " KB_SUFFIX, s);
+            snprintf(str, 15, "%.1f " KB_SUFFIX, s);
         } else {
-            snprintf(str, 16, "%.0f " KB_SUFFIX, s);
+            snprintf(str, 15, "%.0f " KB_SUFFIX, s);
         }
     } else if(size < 0x40000000) {
         float s = (float)size/0x100000;
@@ -1211,10 +1211,10 @@ static char* size_str(FileElm *f) {
         }
         if(size < 0xa00000 && diff != 0) {
             // size < 10 MiB
-            snprintf(str, 16, "%.1f " MB_SUFFIX, s);
+            snprintf(str, 15, "%.1f " MB_SUFFIX, s);
         } else {
             size /= 0x100000;
-            snprintf(str, 16, "%.0f " MB_SUFFIX, s);
+            snprintf(str, 15, "%.0f " MB_SUFFIX, s);
         }
     } else if(size < 0x1000000000ULL) {
         float s = (float)size/0x40000000;
@@ -1225,10 +1225,10 @@ static char* size_str(FileElm *f) {
         }
         if(size < 0x280000000 && diff != 0) {
             // size < 10 GiB
-            snprintf(str, 16, "%.1f " GB_SUFFIX, s);
+            snprintf(str, 15, "%.1f " GB_SUFFIX, s);
         } else {
             size /= 0x40000000;
-            snprintf(str, 16, "%.0f " GB_SUFFIX, s);
+            snprintf(str, 15, "%.0f " GB_SUFFIX, s);
         }
     } else {
         size /= 1024;
@@ -1240,10 +1240,10 @@ static char* size_str(FileElm *f) {
         }
         if(size < 0x280000000 && diff != 0) {
             // size < 10 TiB
-            snprintf(str, 16, "%.1f " TB_SUFFIX, s);
+            snprintf(str, 15, "%.1f " TB_SUFFIX, s);
         } else {
             size /= 0x40000000;
-            snprintf(str, 16, "%.0f " TB_SUFFIX, s);
+            snprintf(str, 15, "%.0f " TB_SUFFIX, s);
         }
     }
     return str;

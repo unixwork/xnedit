@@ -61,9 +61,9 @@ void CreateServerPropertyAtoms(const char *serverName,
     size_t propNameMaxLen = 32 + serverNameLen + userNameLen + hostNameLen;
     char *propName = NEditMalloc(propNameMaxLen);
 
-    snprintf(propName, propNameMaxLen, "XNEDIT_SERVER_EXISTS_%s_%s_%s", hostName, userName, serverName);
+    snprintf(propName, propNameMaxLen-1, "XNEDIT_SERVER_EXISTS_%s_%s_%s", hostName, userName, serverName);
     *serverExistsAtomReturn = XInternAtom(TheDisplay, propName, False);
-    snprintf(propName, propNameMaxLen, "XNEDIT_SERVER_REQUEST_%s_%s_%s", hostName, userName, serverName);
+    snprintf(propName, propNameMaxLen-1, "XNEDIT_SERVER_REQUEST_%s_%s_%s", hostName, userName, serverName);
     *serverRequestAtomReturn = XInternAtom(TheDisplay, propName, False);
     
     NEditFree(propName);
@@ -102,7 +102,7 @@ Atom CreateServerFileOpenAtom(const char *serverName,
     
     Atom        atom;
 
-    snprintf(propName, propNameMaxLen, "XNEDIT_FILE_%s_%s_%s_%s_WF_OPEN", hostName, userName, serverName, path);
+    snprintf(propName, propNameMaxLen-1, "XNEDIT_FILE_%s_%s_%s_%s_WF_OPEN", hostName, userName, serverName, path);
     atom = XInternAtom(TheDisplay, propName, False);
     
     NEditFree(propName);
@@ -126,7 +126,7 @@ Atom CreateServerFileClosedAtom(const char *serverName,
     size_t propNameMaxLen = 32 + serverNameLen + userNameLen + hostNameLen + pathLen;
     char *propName = NEditMalloc(propNameMaxLen);
 
-    snprintf(propName, propNameMaxLen, "XNEDIT_FILE_%s_%s_%s_%s_WF_CLOSED", hostName, userName, serverName, path);
+    snprintf(propName, propNameMaxLen-1, "XNEDIT_FILE_%s_%s_%s_%s_WF_CLOSED", hostName, userName, serverName, path);
     atom = XInternAtom(TheDisplay, propName, only_if_exist);
     NEditFree(propName);
     return(atom);
@@ -148,7 +148,7 @@ void DeleteServerFileAtoms(const char* serverName, Window rootWindow)
     size_t propNamePrefixMaxLen = 32 + serverNameLen + userNameLen + hostNameLen;
     char *propNamePrefix = NEditMalloc(propNamePrefixMaxLen);
     
-    int length = snprintf(propNamePrefix, propNamePrefixMaxLen, "XNEDIT_FILE_%s_%s_%s_", hostName, userName, serverName);
+    int length = snprintf(propNamePrefix, propNamePrefixMaxLen-1, "XNEDIT_FILE_%s_%s_%s_", hostName, userName, serverName);
 
     int nProperties;
     Atom* atoms = XListProperties(TheDisplay, rootWindow, &nProperties);

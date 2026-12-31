@@ -186,7 +186,7 @@ static tag *getTag(const char *name, int search_type)
     if (name) {
         unsigned const addr = StringHashAddr(name) % DefTagHashSize;
         t = table[addr];
-        strcpy(lastName,name);
+        strncpy(lastName,name,MAXPATHLEN-1);
     }
     else if (t) {
         name = lastName;
@@ -240,7 +240,7 @@ static int addTag(const char *name, const char *file, int lang,
     if (*file == '/')
         strncpy(newfile, file, MAXPATHLEN);
     else
-        snprintf(newfile, MAXPATHLEN, "%s%s", path, file);
+        snprintf(newfile, MAXPATHLEN-1, "%s%s", path, file);
     newfile[MAXPATHLEN - 1] = '\0';
 
     NormalizePathname(newfile);
@@ -349,12 +349,12 @@ int AddRelTagsFile(const char *tagSpec, const char *windowPath, int file_type)
         if (*filename == '/' || *filename == '~')
             continue;
         if (windowPath && *windowPath) {
-            strcpy(pathName, windowPath);
+            strncpy(pathName, windowPath, MAXPATHLEN-1);
         } else {
-            strcpy(pathName, GetCurrentDir());
+            strncpy(pathName, GetCurrentDir(), MAXPATHLEN-1);
          }   
-        strcat(pathName, "/");
-        strcat(pathName, filename);
+        strncat(pathName, "/", MAXPATHLEN-strlen(pathName)-2);
+        strncat(pathName, filename, MAXPATHLEN-strlen(pathName)-1);
         NormalizePathname(pathName);
 
         for (t = FileList; t && strcmp(t->filename, pathName); t = t->next);
@@ -416,11 +416,11 @@ int AddTagsFile(const char *tagSpec, int file_type)
     tmptagSpec = NEditStrdup(tagSpec);
     for (filename = strtok(tmptagSpec,":"); filename; filename = strtok(NULL,":")) {
         if (*filename != '/') {
-          strcpy(pathName, GetCurrentDir());
-            strcat(pathName,"/");
-            strcat(pathName,filename);
+          strncpy(pathName, GetCurrentDir(), MAXPATHLEN-1);
+            strncat(pathName,"/", MAXPATHLEN-strlen(pathName)-2);
+            strncat(pathName,filename, MAXPATHLEN-strlen(pathName)-1);
         } else {
-            strcpy(pathName,filename);
+            strncpy(pathName,filename, MAXPATHLEN-1);
         }
         NormalizePathname(pathName);
 
@@ -486,11 +486,11 @@ int DeleteTagsFile(const char *tagSpec, int file_type, Boolean force_unload)
     for (filename = strtok(tmptagSpec,":"); filename; 
             filename = strtok(NULL,":")) {
         if (*filename != '/') {
-          strcpy(pathName, GetCurrentDir());
-            strcat(pathName,"/");
-            strcat(pathName,filename);
+          strncpy(pathName, GetCurrentDir(), MAXPATHLEN-1);
+            strncat(pathName,"/", MAXPATHLEN-strlen(pathName)-2);
+            strncat(pathName,filename, MAXPATHLEN-strlen(pathName)-1);
         } else {
-            strcpy(pathName,filename);
+            strncpy(pathName,filename, MAXPATHLEN-1);
         }
         NormalizePathname(pathName);
 
@@ -680,8 +680,8 @@ static int scanETagsLine(const char *line, const char * tagPath, int index,
                     *file=0; /* invalidate */
                     return 0;
                 }
-                strcpy(incPath, tagPath);
-                strcat(incPath, file);
+                strncpy(incPath, tagPath, MAXPATHLEN-1);
+                strncat(incPath, file, MAXPATHLEN-2-strlen(incPath));
                 CompressPathname(incPath);
                 return(loadTagsFile(incPath, index, recLevel+1));
             } else {
@@ -878,7 +878,7 @@ static int findDef(WindowInfo *window, const char *value, int search_type) {
             if (status == 0) {
                 /* Didn't find any matches */
                 if (searchMode == TIP_FROM_TAG || searchMode == TIP) {
-                    sprintf(message, "No match for \"%s\" in calltips or tags.",
+                    snprintf(message, MAX_TAG_LEN+39, "No match for \"%s\" in calltips or tags.",
                             tagName);
                     tagsShowCalltip( window, message );
                 } else
@@ -1019,7 +1019,7 @@ static int fakeRegExSearch(WindowInfo *window, char *in_buffer,
     
     if (in_buffer == NULL) {
         /* get the entire (sigh) text buffer from the text area widget */
-        fileString = BufAsString(window->buffer);
+        fileString = BufAsString(window->editorInfo->buffer);
     } else {
         fileString = in_buffer;
     }
@@ -1035,7 +1035,7 @@ static int fakeRegExSearch(WindowInfo *window, char *in_buffer,
         ctagsMode=1;
     } else if (searchString[0] == '?') {
         dir = SEARCH_BACKWARD;
-        /* searchStartPos = window->buffer->length; */
+        /* searchStartPos = window->editorInfo->buffer->length; */
         searchStartPos = strlen(fileString);
         ctagsMode=1;
     } else {
@@ -1138,18 +1138,18 @@ static int findAllMatches(WindowInfo *window, const char *string)
             continue;
         }
         if (*fileToSearch == '/') 
-            strcpy(tagFiles[nMatches], fileToSearch);
+            strncpy(tagFiles[nMatches], fileToSearch, MAXPATHLEN-1);
         else 
-            sprintf(tagFiles[nMatches],"%s%s",tagPath,fileToSearch);
-        strcpy(tagSearch[nMatches],searchString);
+            snprintf(tagFiles[nMatches], MAXPATHLEN-1, "%s%s",tagPath,fileToSearch);
+        strncpy(tagSearch[nMatches],searchString, MAXPATHLEN-1);
         tagPosInf[nMatches]=startPos;
         ParseFilename(tagFiles[nMatches], filename, pathname);
         /* Is this match in the current file?  If so, use it! */
         if (GetPrefSmartTags() && !strcmp(window->filename,filename)
                                && !strcmp(window->path,pathname)   ) {
             if (nMatches) {
-                strcpy(tagFiles[0],tagFiles[nMatches]);
-                strcpy(tagSearch[0],tagSearch[nMatches]);
+                strncpy(tagFiles[0],tagFiles[nMatches], MAXPATHLEN-1);
+                strncpy(tagSearch[0],tagSearch[nMatches], MAXPATHLEN-1);
                 tagPosInf[0]=tagPosInf[nMatches];
             }
             nMatches = 1;
@@ -1176,8 +1176,8 @@ static int findAllMatches(WindowInfo *window, const char *string)
     
     /* Only one of the matches is in the same dir. as this file.  Use it. */
     if (GetPrefSmartTags() && samePath == 1 && nMatches > 1) {
-        strcpy(tagFiles[0],tagFiles[pathMatch]);
-        strcpy(tagSearch[0],tagSearch[pathMatch]);
+        strncpy(tagFiles[0],tagFiles[pathMatch], MAXPATHLEN-1);
+        strncpy(tagSearch[0],tagSearch[pathMatch], MAXPATHLEN-1);
         tagPosInf[0]=tagPosInf[pathMatch];
         nMatches = 1;
     }
@@ -1204,17 +1204,17 @@ static int findAllMatches(WindowInfo *window, const char *string)
             if ((i<nMatches-1 && !strcmp(tagFiles[i],tagFiles[i+1])) ||
                     (i>0 && !strcmp(tagFiles[i],tagFiles[i-1]))) {
                 if(*(tagSearch[i]) && (tagPosInf[i] != -1)) { /* etags */
-                    sprintf(temp,"%2d. %s%s %8i %s", i+1, pathname, 
+                    snprintf(temp, sizeof(temp)-1, "%2d. %s%s %8i %s", i+1, pathname, 
                             filename, tagPosInf[i], tagSearch[i]);
                 } else if (*(tagSearch[i])) { /* ctags search expr */
-                    sprintf(temp,"%2d. %s%s          %s", i+1, pathname, 
+                    snprintf(temp, sizeof(temp)-1, "%2d. %s%s          %s", i+1, pathname, 
                             filename, tagSearch[i]);
                 } else { /* line number only */
-                    sprintf(temp,"%2d. %s%s %8i", i+1, pathname, filename,
+                    snprintf(temp, sizeof(temp)-1, "%2d. %s%s %8i", i+1, pathname, filename,
                             tagPosInf[i]);
                 }
             } else {
-                sprintf(temp,"%2d. %s%s",i+1,pathname,filename);
+                snprintf(temp, sizeof(temp)-1, "%2d. %s%s",i+1,pathname,filename);
             }
 
             if (NULL == (dupTagsList[i] = (char*) NEditMalloc(strlen(temp) + 1))) {
@@ -1231,7 +1231,7 @@ static int findAllMatches(WindowInfo *window, const char *string)
                 return -1;
             }
 
-            strcpy(dupTagsList[i],temp);
+            strncpy(dupTagsList[i],temp,  sizeof(char *) * nMatches -1);
         }
         createSelectMenu(dialogParent, "Duplicate Tags", nMatches, dupTagsList);
         for (i=0; i<nMatches; i++)
@@ -1470,12 +1470,12 @@ static void editTaggedLocation( Widget parent, int i )
     }
 
     /* select the matched string */
-    BufSelect(windowToSearch->buffer, startPos, endPos);
+    BufSelect(windowToSearch->editorInfo->buffer, startPos, endPos);
     RaiseFocusDocumentWindow(windowToSearch, True);
 
     /* Position it nicely in the window, 
        about 1/4 of the way down from the top */
-    lineNum = BufCountLines(windowToSearch->buffer, 0, startPos);
+    lineNum = BufCountLines(windowToSearch->editorInfo->buffer, 0, startPos);
     XtVaGetValues(windowToSearch->lastFocus, textNrows, &rows, NULL);
     TextSetScroll(windowToSearch->lastFocus, lineNum - rows/4, 0);
     TextSetCursorPos(windowToSearch->lastFocus, endPos);
@@ -1496,7 +1496,7 @@ static Widget createSelectMenu(Widget parent, char *label, int nArgs,
     list = (XmStringTable) NEditMalloc(nArgs * sizeof(XmString));
     for (i=0; i<nArgs; i++)
         list[i] = XmStringCreateSimple(args[i]);
-    sprintf(tmpStr,"Select File With TAG: %s",tagName);
+    snprintf(tmpStr,99, "Select File With TAG: %s",tagName);
     popupTitle = XmStringCreateSimple(tmpStr);
     ac = 0;
     XtSetArg(csdargs[ac], XmNlistLabelString, popupTitle); ac++;
@@ -1557,7 +1557,7 @@ static void rstrip( char *dst, const char *src ) {
         dst[wsStart] = 0;
     } else
         if(dst != src)
-            strcpy(dst, src);
+            strncpy(dst, src, MAXLINE-1);
 }
 
 /* 
@@ -1674,8 +1674,8 @@ static int nextTFBlock(FILE *fp, char *header, char **body, int *blkLine,
             }
             rstrip(line,line);
             if(i) 
-                strcat(*body, ":");
-            strcat(*body, line);
+                strncat(*body, ":", incLen-strlen(*body));
+            strncat(*body, line, incLen-strlen(*body));
         }
         /* fprintf(stderr, "Finished include/alias at line %i\n", *currLine); */
     }

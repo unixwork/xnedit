@@ -68,7 +68,6 @@
 #include <Xm/MenuShell.h>
 
 #include <inttypes.h>
-
 #ifdef HAVE_DEBUG_H
 #include "../debug.h"
 #endif
@@ -1409,7 +1408,7 @@ static void updateMenu(WindowInfo *window, int menuType)
         SetBGMenuRedoSensitivity(window, XtIsSensitive(window->redoItem));
     }
 
-    DimSelectionDepUserMenuItems(window, window->buffer->primary.selected);
+    DimSelectionDepUserMenuItems(window, window->editorInfo->buffer->primary.selected);
     
     
     EnableDefaultColorProfileResourceDB(XtDisplay(window->mainWin));
@@ -2621,7 +2620,7 @@ static char *writeMenuItemString(menuItemRec **menuItems, int nItems,
             }
         }
         *outPtr++ = ':';
-        strcpy(outPtr, accStr);
+        strncpy(outPtr, accStr, length-1-(outPtr-outStr));
         outPtr += strlen(accStr);
         *outPtr++ = ':';
         if (f->mnemonic != '\0')
@@ -2881,7 +2880,7 @@ static void generateAcceleratorString(char *text, unsigned int modifiers,
     *keyName = toupper(*keyName);
     
     /* concatenate the strings together */
-    sprintf(text, "%s%s%s%s%s%s%s%s", shiftStr, ctrlStr, altStr, 
+    snprintf(text, MAX_ACCEL_LEN-1, "%s%s%s%s%s%s%s%s", shiftStr, ctrlStr, altStr, 
             mod2Str, mod3Str, mod4Str, mod5Str, keyName);
 }
 
@@ -2920,7 +2919,7 @@ static void genAccelEventName(char *text, unsigned int modifiers,
         mod5Str = "Mod5 ";
     
     /* put the modifiers together with the key name */
-    sprintf(text, "%s%s%s%s%s%s%s%s<Key>%s", 
+    snprintf(text, MAX_ACCEL_LEN+4, "%s%s%s%s%s%s%s%s<Key>%s", 
             shiftStr, lockStr, ctrlStr, altStr, 
             mod2Str,  mod3Str, mod4Str, mod5Str,
             XKeysymToString(keysym));

@@ -1287,7 +1287,7 @@ WidgetToTree(Widget w,
 
 	if (!XmLIsTree(w))
 		{
-		sprintf(buf, "%s - widget not an XmLTree", funcname);
+		snprintf(buf, sizeof(buf)-1, "%s - widget not an XmLTree", funcname);
 		XmLWarning(w, buf);
 		return 0;
 		}

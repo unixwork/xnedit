@@ -210,8 +210,8 @@ static void readPrefs(XrmDatabase prefDB, XrmDatabase appDB,
     /* read each resource, trying first the preferences file database, then
        the application database, then the default value if neither are found */
     for (i=0; i<nRsrc; i++) {
-    	sprintf(rsrcName,"%s.%s", appName, rsrcDescrip[i].name);
-    	sprintf(rsrcClass, "%s.%s", appClass, rsrcDescrip[i].class);
+    	snprintf(rsrcName, 255, "%s.%s", appName, rsrcDescrip[i].name);
+    	snprintf(rsrcClass, 255, "%s.%s", appClass, rsrcDescrip[i].class);
     	if (prefDB!=NULL &&
     	       XrmGetResource(prefDB, rsrcName, rsrcClass, &type, &rsrcValue)) {
     	    if (strcmp(type, XmRString)) {

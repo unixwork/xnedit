@@ -67,7 +67,7 @@ static void newdatafile(Widget widget, char *buffer) {
         window = EditNewFile(openInTab? window : NULL, NULL, False, NULL, window->path);
     }
     
-    BufInsert(window->buffer, 0, buffer);
+    BufInsert(window->editorInfo->buffer, 0, buffer);
 }
 
 #ifdef CDE
@@ -187,11 +187,11 @@ static void TransferDone(Widget transfer, XtPointer client_data,
             dlen = p - q;
             while (p) {
                 memset(path, 0, 1024);
-                strncpy(path, (char *) value, dlen);
-                strcat(path, "/");
+                strncpy(path, (char *) value, dlen-1);
+                strncat(path, "/", strlen(path)-2);
                 q = p + 1;
                 p = strchr(q, ' ');
-                if (p) strncat(path, q, p - q);
+                if (p) strncat(path, q, p - q-1);
                 else strcat(path, q);
 #ifdef DBGS
                 printf("FILE: %s\n", path);

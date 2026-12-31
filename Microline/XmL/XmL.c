@@ -1701,6 +1701,6 @@ XmLWarning(Widget w,
 	cname = c->core_class.class_name;
 	if (!cname)
 		cname = "[No Class]";
-	sprintf(s, "%s: %s: %s\n", cname, name, msg);
+	snprintf(s, sizeof(s)-1, "%s: %s: %s\n", cname, name, msg);
 	XtAppWarning(app, s);
 	}

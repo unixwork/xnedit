@@ -180,7 +180,7 @@ const char
            perror("xnedit: uname() failed ");
            exit(EXIT_FAILURE);
         }
-        strcpy(hostname, nameStruct.nodename);
+        strncpy(hostname, nameStruct.nodename, MAXNODENAMELEN);
 #endif /* VMS */
         hostnameFound = True;
     }
@@ -205,9 +205,9 @@ char
        buf[0]='\0';
     }
     else {
-       strcpy(buf, homedir);
-       strcat(buf, "/");
-       strcat(buf, filename);
+       strncpy(buf, homedir, MAXPATHLEN-1);
+       strncat(buf, "/", MAXPATHLEN-1-strlen(buf));
+       strncat(buf, filename, MAXPATHLEN-1-strlen(buf));
     }
     return buf;
 }
@@ -314,13 +314,13 @@ static void buildFilePath(char* fullPath, const char* dir, const char* file)
     }
 
     /*  The length is already checked */
-    strcpy(fullPath, dir);
+    strncpy(fullPath, dir, MAXPATHLEN-1);
 #ifdef VMS
-    strcat(fullPath, ":");
+    strncat(fullPath, ":", MAXPATHLEN-1-strlen(fullPath));
 #else /* #ifdef VMS */
-    strcat(fullPath, "/");
+    strncat(fullPath, "/", MAXPATHLEN-1-strlen(fullPath));
 #endif /* #ifdef VMS */
-    strcat(fullPath, file);
+    strncat(fullPath, file, MAXPATHLEN-1-strlen(fullPath));
 }
 
 /*

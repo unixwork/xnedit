@@ -274,7 +274,7 @@ static int doYesNoDialog(const char *filename)
 
     YesNoResult = ynNone;
 
-    sprintf(string, "File %s already exists,\nOk to overwrite?", filename);
+    snprintf(string, 254, "File %s already exists,\nOk to overwrite?", filename);
     mString = XmStringCreateLtoR(string, XmSTRING_DEFAULT_CHARSET);
     
     SET_ONE_RSRC(YesNoDialog, XmNmessageString, mString);
@@ -305,7 +305,7 @@ static void doErrorDialog(const char *errorString, const char *filename)
 
     ErrorDone = False;
 
-    sprintf(string, errorString, filename);
+    snprintf(string, 254, errorString, filename);
     mString = XmStringCreateLtoR(string, XmSTRING_DEFAULT_CHARSET);
     
     SET_ONE_RSRC(ErrorDialog, XmNmessageString, mString);
